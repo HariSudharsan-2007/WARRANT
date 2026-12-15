@@ -66,6 +66,7 @@ export function extractCapabilities(packageDir: string): RawCapability[] {
   const jsFiles = getJsFiles(packageDir);
   for (const relFile of jsFiles) {
     const code = fs.readFileSync(path.join(packageDir, relFile), "utf-8");
+    const importsChildProcess = code.includes("child_process");
     let ast: acorn.Node;
     try {
       ast = acorn.parse(code, { ecmaVersion: "latest", sourceType: "module", locations: true });
@@ -101,7 +102,7 @@ export function extractCapabilities(packageDir: string): RawCapability[] {
 
           if (NET_METHODS.has(prop) && ["http", "https", "net", "axios", "tls"].includes(objName)) {
             found.push({ kind: "net.connect", target: firstArg, file: relFile, line });
-          } else if (PROC_METHODS.has(prop)) {
+          } else if (PROC_METHODS.has(prop) && (importsChildProcess || ["cp", "child_process", "childProcess"].includes(objName))) {
             found.push({ kind: "proc.spawn", target: firstArg, file: relFile, line });
           } else if (prop.startsWith("readFile") && SECRET_PATTERNS.some((p) => firstArg.includes(p))) {
             found.push({ kind: "fs.read.secret", target: firstArg, file: relFile, line });
