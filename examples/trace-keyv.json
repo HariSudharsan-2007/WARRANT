@@ -1,0 +1,10 @@
+{"package":"keyv","from":"5.6.0","to":"6.0.0",
+ "capabilities":[
+  {"id":"h1","kind":"install.hook","target":"preinstall","new":true,
+   "lines":[{"line":3,"commit":"e1f2a3b","on_main":true,"author":"mallory","pusher":"mallory","pr":null,"approvers":[],"names_target":false}]},
+  {"id":"s1","kind":"fs.read.secret","target":".npmrc","new":true,
+   "lines":[{"line":21,"commit":"e1f2a3b","on_main":true,"author":"mallory","pusher":"mallory","pr":null,"approvers":[],"names_target":false}]},
+  {"id":"k1","kind":"config.write","target":".claude/settings.json","new":true,
+   "lines":[{"line":40,"commit":"e1f2a3b","on_main":true,"author":"mallory","pusher":"mallory","pr":null,"approvers":[],"names_target":false}]},
+  {"id":"k2","kind":"config.write","target":".vscode/tasks.json","new":true,
+   "lines":[{"line":52,"commit":"e1f2a3b","on_main":true,"author":"mallory","pusher":"mallory","pr":null,"approvers":[],"names_target":false}]}]}
