@@ -3,7 +3,7 @@ import path from "node:path";
 import yaml from "js-yaml";
 import { validate } from "./validate.js";
 import { evalDecision } from "./opa.js";
-import { append } from "../../ledger/ledger.js";
+import { append } from "../lib/ledger.js";
 
 export const HOLD_HOURS = 72;
 

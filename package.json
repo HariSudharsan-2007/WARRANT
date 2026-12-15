@@ -1,23 +1,40 @@
 {
   "name": "warrant",
   "version": "0.1.0",
-  "description": "No new capability without independent review: supply-chain policy enforcement for npm",
-  "type": "module",
+  "private": true,
+  "description": "WARRANT: evidence-based capability holds for npm dependencies (ActTrident AI Hackathon 2026)",
+  "scripts": {
+    "test": "npm run test:t3 && npm run test:t1",
+    "test:t3": "node --test --test-concurrency=1 \"guard/runtime/test/*.test.js\" \"ledger/test/*.test.js\" \"shield/test/*.test.js\"",
+    "testbed:up": "node testbed/seed/up.mjs",
+    "testbed:seed": "node testbed/seed/seed.mjs",
+    "testbed:down": "docker compose -f testbed/docker-compose.yml down",
+    "testbed:reset": "node testbed/seed/reset.mjs",
+    "testbed:save-images": "node testbed/seed/images.mjs save",
+    "testbed:load-images": "node testbed/seed/images.mjs load",
+    "testbed:lite": "node testbed/lite/stack.js",
+    "demo": "node demo/run-demo.mjs",
+    "demo:quick": "node demo/run-demo.mjs --quick",
+    "demo:lite": "node demo/run-demo.mjs --lite",
+    "preflight": "node demo/preflight.mjs",
+    "replay:worm": "node replays/worm/run.mjs",
+    "replay:indexed-btree": "node replays/indexed-btree/run.mjs",
+    "bench:gate": "node bench/gate-overhead.mjs",
+    "results:t3": "node bench/results-t3.mjs --tests",
+    "ledger:verify": "node ledger/ledger.js verify",
+    "test:t1": "npm run test:policy && node --test \"test/*.test.js\"",
+    "test:policy": "node scripts/opa.js test judge/policy -v",
+    "check": "node judge/cli/warrant.js check"
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "bin": {
     "warrant": "judge/cli/warrant.js"
   },
-  "scripts": {
-    "test": "npm run test:policy && npm run test:node",
-    "test:policy": "node scripts/opa.js test judge/policy -v",
-    "test:node": "node --test test/*.test.js"
-  },
-  "engines": {
-    "node": ">=20"
-  },
-  "license": "Apache-2.0",
   "dependencies": {
-    "ajv": "^8.20.0",
+    "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1",
-    "js-yaml": "^4.3.3"
+    "js-yaml": "^4.1.0"
   }
 }

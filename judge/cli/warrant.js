@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // warrant: command-line entry point.
 import { runCheck, report } from "./check.js";
-import { verify, append } from "../../ledger/ledger.js";
+import { verify, append } from "../lib/ledger.js";
 import { loadDecisions, applyInstallGate } from "../../guard/install/gate.js";
 import { ciGate } from "../../guard/ci/gate.js";
 import { restorePlan, formatPlan } from "../../restore/restore.js";

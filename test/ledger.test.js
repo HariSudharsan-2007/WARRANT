@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { append, verify } from "../ledger/ledger.js";
+import { append, verify } from "../judge/lib/ledger.js";
 
 const tmp = () => path.join(mkdtempSync(path.join(tmpdir(), "ledger-")), "ledger.jsonl");
 
