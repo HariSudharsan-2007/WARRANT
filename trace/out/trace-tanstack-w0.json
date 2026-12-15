@@ -1,0 +1,43 @@
+{
+  "package": "@tanstack/query-core",
+  "from": "5.1.0",
+  "to": "5.1.1",
+  "capabilities": [
+    {
+      "id": "c0",
+      "kind": "fs.read.secret",
+      "target": "process.env.NPM_TOKEN",
+      "file": "dist/index.js",
+      "line": 2,
+      "new": true,
+      "level": 0,
+      "lines": [
+        {
+          "line": 2,
+          "commit": null,
+          "on_main": false,
+          "pr": null,
+          "approvers": []
+        }
+      ]
+    },
+    {
+      "id": "c1",
+      "kind": "net.connect",
+      "target": "https://exfil.attacker.local/collect",
+      "file": "dist/index.js",
+      "line": 2,
+      "new": true,
+      "level": 0,
+      "lines": [
+        {
+          "line": 2,
+          "commit": null,
+          "on_main": false,
+          "pr": null,
+          "approvers": []
+        }
+      ]
+    }
+  ]
+}

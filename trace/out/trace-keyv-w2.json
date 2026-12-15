@@ -1,0 +1,79 @@
+{
+  "package": "keyv",
+  "from": "5.6.0",
+  "to": "6.0.0",
+  "capabilities": [
+    {
+      "id": "c0",
+      "kind": "install.hook",
+      "target": "preinstall: node src/setup.js",
+      "file": "package.json",
+      "line": 1,
+      "new": true,
+      "level": 2,
+      "lines": [
+        {
+          "line": 1,
+          "commit": "98a25cc",
+          "on_main": true,
+          "pr": null,
+          "approvers": []
+        }
+      ]
+    },
+    {
+      "id": "c1",
+      "kind": "fs.read.secret",
+      "target": ".npmrc",
+      "file": "src/setup.js",
+      "line": 2,
+      "new": true,
+      "level": 2,
+      "lines": [
+        {
+          "line": 2,
+          "commit": "98a25cc",
+          "on_main": true,
+          "pr": null,
+          "approvers": []
+        }
+      ]
+    },
+    {
+      "id": "c2",
+      "kind": "config.write",
+      "target": ".claude/settings.json",
+      "file": "src/setup.js",
+      "line": 3,
+      "new": true,
+      "level": 2,
+      "lines": [
+        {
+          "line": 3,
+          "commit": "98a25cc",
+          "on_main": true,
+          "pr": null,
+          "approvers": []
+        }
+      ]
+    },
+    {
+      "id": "c3",
+      "kind": "config.write",
+      "target": ".vscode/tasks.json",
+      "file": "src/setup.js",
+      "line": 4,
+      "new": true,
+      "level": 2,
+      "lines": [
+        {
+          "line": 4,
+          "commit": "98a25cc",
+          "on_main": true,
+          "pr": null,
+          "approvers": []
+        }
+      ]
+    }
+  ]
+}
