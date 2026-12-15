@@ -7,10 +7,11 @@ script. Target about 3 minutes 30 seconds of raw demo footage.
 ## Before recording (10 minutes)
 
 1. Start Docker Desktop and wait until it is running.
-2. Fresh state: `npm run testbed:reset`, then `npm run testbed:up` and `npm run testbed:seed`. The seed takes about a minute; do not record it.
-3. Dry run once, off camera: `npm run demo`. It must end with `All N checks passed`.
-4. Terminal: dark theme, font size 18 or more, window about 120 x 32, clear the scrollback, hide the prompt path if it shows your name.
-5. Close notifications. Nothing personal on screen (no email, no home path with your name if you can avoid it).
+2. `npm run preflight` — checks Docker, free disk, ports and that the images are present. Fix anything it flags before going on (keep several GB free on the drive holding Docker's data: a full disk mid-run can corrupt files).
+3. Fresh state: `npm run testbed:reset`, then `npm run testbed:up` and `npm run testbed:seed`. The seed takes about a minute; do not record it.
+4. Dry run once, off camera: `npm run demo`. It must end with `All N checks passed`.
+5. Terminal: dark theme, font size 18 or more, window about 120 x 32, clear the scrollback, hide the prompt path if it shows your name.
+6. Close notifications. Nothing personal on screen (no email, no home path with your name if you can avoid it).
 
 ## Shots
 

@@ -16,6 +16,7 @@
     "demo": "node demo/run-demo.mjs",
     "demo:quick": "node demo/run-demo.mjs --quick",
     "demo:lite": "node demo/run-demo.mjs --lite",
+    "preflight": "node demo/preflight.mjs",
     "replay:worm": "node replays/worm/run.mjs",
     "replay:indexed-btree": "node replays/indexed-btree/run.mjs",
     "bench:gate": "node bench/gate-overhead.mjs",

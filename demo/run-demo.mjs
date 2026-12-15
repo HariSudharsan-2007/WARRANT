@@ -73,6 +73,15 @@ async function testbed() {
   section(0, 'Test bed', LITE
     ? `lite: mini registry, test server, broker and tripwire gateway as plain Node on ${process.env.WARRANT_LITE_HOST || '127.0.0.1'} (no Docker, no git forge)`
     : 'Verdaccio, Gitea, test server, broker and tripwire gateway on 127.0.0.1');
+  // Fail fast if the disk is nearly full: a run that dies mid-write can leave
+  // files truncated. Docker's data disk grows during the demo, so the drive
+  // that holds it matters as much as the repo drive.
+  try {
+    const where = process.platform === 'win32' ? (process.env.LOCALAPPDATA || ROOT) : ROOT;
+    const s = fs.statfsSync(where);
+    const gb = (s.bavail * s.bsize) / 1e9;
+    if (gb < 2) throw new Error(`only ${gb.toFixed(1)} GB free on the ${LITE ? 'repo' : "Docker-data"} drive; free up space first (a full disk during the demo can corrupt files). Run \`node demo/preflight.mjs\` to check.`);
+  } catch (e) { if (/GB free/.test(e.message)) throw e; }
   fs.mkdirSync(WARRANT, { recursive: true });
   if (LITE && !NO_UP) {
     fs.mkdirSync(path.join(WARRANT, 'lite'), { recursive: true });

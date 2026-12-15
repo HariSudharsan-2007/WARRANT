@@ -1,5 +1,8 @@
 # Thin wrappers over the npm scripts (Windows without make: use `npm run <target>`).
-.PHONY: demo demo-quick demo-lite results test testbed-up testbed-seed testbed-down testbed-reset replays bench
+.PHONY: demo demo-quick demo-lite preflight results test testbed-up testbed-seed testbed-down testbed-reset replays bench
+
+preflight:       ## read-only check that the laptop can run the demo (Docker, disk, ports, images)
+	node demo/preflight.mjs
 
 demo:            ## bring up the test bed, seed it, run the whole demo with checks
 	node demo/run-demo.mjs

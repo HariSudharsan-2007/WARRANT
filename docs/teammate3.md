@@ -137,6 +137,7 @@ tarballs.
 |---|---|
 | `npm run test:t3` | attribution, unit, ledger and SHIELD tests (no Docker) |
 | `npm run testbed:up` / `testbed:seed` / `testbed:reset` | test bed lifecycle |
+| `npm run preflight` | read-only check the laptop can run the demo (Docker, disk, ports, images) |
 | `npm run demo` / `demo:quick` / `demo:lite` | full demo with checks (Docker / no replays / no Docker) |
 | `npm run results:t3` | tests plus result files → `bench/RESULTS-teammate3.md` |
 | `npm run replay:worm` / `replay:indexed-btree` | the replays on their own |
