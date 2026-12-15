@@ -1,0 +1,7 @@
+{
+  "name": "@wt/keyv",
+  "version": "5.6.0",
+  "description": "Simple key-value store with TTL (WARRANT test bed stand-in for keyv)",
+  "main": "index.js",
+  "license": "MIT"
+}

@@ -1,0 +1,30 @@
+# Organisation allowlist for brokered credentials (SHIELD).
+#
+# A ticket is issued only if EVERY principal behind the request has a grant
+# here for that credential and operation. "app" is the organisation's own
+# (first-party) code. A package principal also needs JUDGE evidence: an
+# allow entry of kind fs.read.secret naming the credential in its
+# decision.json, which JUDGE gives only at W4.
+#
+# Operations: read (GET/HEAD), write (also PUT/POST/PATCH/DELETE).
+# Publishing never uses a ticket: it needs an organisation-signed grant and
+# the broker publishes itself.
+
+credentials:
+  npm:
+    destination: localhost:4873
+    grants:
+      - principal: app
+        operations: [read]
+      - principal: "@acme/release-tool"
+        operations: [read]
+  git:
+    destination: localhost:3000
+    grants:
+      - principal: app
+        operations: [read]
+
+publish:
+  credential: npm
+  packages: ["@acme/*"]
+  approvers_required: 1

@@ -1,0 +1,28 @@
+{
+  "name": "warrant",
+  "version": "0.1.0",
+  "private": true,
+  "description": "WARRANT: evidence-based capability holds for npm dependencies (ActTrident AI Hackathon 2026)",
+  "scripts": {
+    "test": "npm run test:t3",
+    "test:t3": "node --test --test-concurrency=1 \"guard/runtime/test/*.test.js\" \"ledger/test/*.test.js\" \"shield/test/*.test.js\"",
+    "testbed:up": "node testbed/seed/up.mjs",
+    "testbed:seed": "node testbed/seed/seed.mjs",
+    "testbed:down": "docker compose -f testbed/docker-compose.yml down",
+    "testbed:reset": "node testbed/seed/reset.mjs",
+    "testbed:save-images": "node testbed/seed/images.mjs save",
+    "testbed:load-images": "node testbed/seed/images.mjs load",
+    "testbed:lite": "node testbed/lite/stack.js",
+    "demo": "node demo/run-demo.mjs",
+    "demo:quick": "node demo/run-demo.mjs --quick",
+    "demo:lite": "node demo/run-demo.mjs --lite",
+    "replay:worm": "node replays/worm/run.mjs",
+    "replay:indexed-btree": "node replays/indexed-btree/run.mjs",
+    "bench:gate": "node bench/gate-overhead.mjs",
+    "results:t3": "node bench/results-t3.mjs --tests",
+    "ledger:verify": "node ledger/ledger.js verify"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

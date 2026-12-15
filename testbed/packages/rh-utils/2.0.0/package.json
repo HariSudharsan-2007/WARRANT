@@ -1,0 +1,7 @@
+{
+  "name": "@wt/rh-utils",
+  "version": "2.0.0",
+  "description": "String helpers (WARRANT test bed package, W1 orphan-commit scenario)",
+  "main": "index.js",
+  "license": "MIT"
+}

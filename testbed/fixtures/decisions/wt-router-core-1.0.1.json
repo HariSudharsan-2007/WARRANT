@@ -1,0 +1,12 @@
+{
+  "package": "@wt/router-core",
+  "version": "1.0.1",
+  "verdict": "deny",
+  "alert": true,
+  "allow": [],
+  "deny": [
+    { "capability": "c1", "kind": "fs.read.secret", "target": "~/.npmrc", "need": 4, "have": 0, "why": "code not in any commit" },
+    { "capability": "c2", "kind": "net.connect", "target": "localhost:9443", "need": 3, "have": 0, "why": "code not in any commit" }
+  ],
+  "pin": "1.0.0"
+}

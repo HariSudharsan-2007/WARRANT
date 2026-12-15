@@ -1,0 +1,10 @@
+{
+  "package": "@acme/release-tool",
+  "version": "2.0.0",
+  "verdict": "allow",
+  "alert": false,
+  "allow": [
+    { "capability": "c1", "kind": "fs.read.secret", "target": "npm", "need": 4, "have": 4, "why": "W4: reviewed release, on the broker allowlist" }
+  ],
+  "deny": []
+}

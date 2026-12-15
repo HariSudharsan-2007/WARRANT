@@ -1,0 +1,7 @@
+{
+  "name": "@wt/color-utils",
+  "version": "1.0.0",
+  "description": "Colour conversion helpers (WARRANT test bed package, worm replay)",
+  "main": "index.js",
+  "license": "MIT"
+}

@@ -1,0 +1,12 @@
+{
+  "package": "@wt/rh-utils",
+  "version": "2.1.0",
+  "verdict": "deny",
+  "alert": true,
+  "allow": [],
+  "deny": [
+    { "capability": "c1", "kind": "install.hook", "target": "postinstall", "need": 4, "have": 1, "why": "commit is not on main" },
+    { "capability": "c2", "kind": "net.connect", "target": "localhost:9443", "need": 3, "have": 1, "why": "commit is not on main" }
+  ],
+  "pin": "2.0.0"
+}

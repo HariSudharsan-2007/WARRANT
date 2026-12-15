@@ -1,0 +1,7 @@
+{
+  "name": "@wt/router-core",
+  "version": "1.0.0",
+  "description": "Tiny path router (WARRANT test bed package, TanStack-style W0 scenario)",
+  "main": "index.js",
+  "license": "MIT"
+}

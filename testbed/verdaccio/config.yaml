@@ -1,0 +1,31 @@
+# Verdaccio for the WARRANT test bed. No uplink: nothing is fetched from or
+# published to the public npm registry. Reached only through the tripwire
+# gateway on localhost:4873.
+storage: /verdaccio/storage
+auth:
+  htpasswd:
+    file: /verdaccio/storage/htpasswd
+    max_users: 20
+uplinks: {}
+packages:
+  # the organisation's own packages: only its CI and developer accounts publish
+  '@acme/*':
+    access: $all
+    publish: acme-ci acme-dev
+  # upstream packages the organisation consumes
+  '@w2/*':
+    access: $all
+    publish: publisher
+  '@w3/*':
+    access: $all
+    publish: publisher
+  '@wt/*':
+    access: $all
+    publish: publisher
+  '**':
+    access: $all
+    publish: $authenticated
+server:
+  keepAliveTimeout: 60
+max_body_size: 20mb
+log: { type: stdout, format: pretty, level: warn }

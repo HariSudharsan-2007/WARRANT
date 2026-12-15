@@ -1,0 +1,7 @@
+{
+  "name": "@acme/release-tool",
+  "version": "2.0.0",
+  "description": "Acme's release helper: checks the registry account through the WARRANT broker",
+  "main": "index.js",
+  "license": "UNLICENSED"
+}

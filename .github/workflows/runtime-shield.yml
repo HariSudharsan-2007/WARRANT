@@ -1,0 +1,68 @@
+# Teammate 3: runtime gate (attribution), ledger and SHIELD tests, plus the
+# whole demo on the Docker-free lite test bed. The full demo (Docker test bed)
+# runs on manual dispatch.
+name: runtime-shield
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: attribution, ledger, shield (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run test:t3
+
+  demo-lite:
+    name: demo on the lite test bed (no Docker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run demo:lite
+      - name: keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-lite-results
+          path: |
+            .warrant/results/
+            .warrant/ledger.jsonl
+          if-no-files-found: ignore
+
+  demo:
+    name: make demo (Docker test bed)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: make demo
+      - name: keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-results
+          path: |
+            .warrant/results/
+            .warrant/ledger.jsonl
+          if-no-files-found: ignore
