@@ -1,0 +1,12 @@
+# Approved scope: what each package's last warranted version was allowed to do.
+packages:
+  stats-client:
+    version: 1.2.0
+    maintainers: [alice, bob]
+    net.connect: ["api.stats.local:443"]
+  keyv:
+    version: 5.6.0
+    maintainers: [keyv-maintainer, mallory]
+allowlist:
+  fs.read.secret: []
+  config.write: []

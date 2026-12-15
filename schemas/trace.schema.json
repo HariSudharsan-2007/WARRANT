@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://warrant.dev/schemas/trace.schema.json",
+  "title": "trace.json (TRACE -> JUDGE)",
+  "type": "object",
+  "required": ["package", "from", "to", "capabilities"],
+  "properties": {
+    "package": { "type": "string", "minLength": 1 },
+    "from": { "type": "string" },
+    "to": { "type": "string" },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "target", "new", "lines"],
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "type": "string", "description": "net.connect | proc.spawn | fs.read.secret | code.load | install.hook | config.write; anything else is denied" },
+          "target": { "type": "string", "description": "host:port, command, path, or module, depending on kind" },
+          "file": { "type": "string" },
+          "line": { "type": "integer" },
+          "new": { "type": "boolean" },
+          "level": { "type": "integer", "minimum": 0, "maximum": 4, "description": "TRACE's own estimate. JUDGE ignores it and recomputes from lines." },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["line", "commit", "on_main", "approvers"],
+              "properties": {
+                "line": { "type": "integer" },
+                "commit": { "type": ["string", "null"], "description": "null = not found in any commit (W0)" },
+                "on_main": { "type": "boolean" },
+                "author": { "type": ["string", "null"] },
+                "pusher": { "type": ["string", "null"] },
+                "pr": { "type": ["integer", "null"] },
+                "approvers": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["login", "kind", "write"],
+                    "properties": {
+                      "login": { "type": "string" },
+                      "kind": { "enum": ["human", "bot", "ai"] },
+                      "write": { "type": "boolean" }
+                    }
+                  }
+                },
+                "names_target": { "type": "boolean", "description": "the PR, issue or changelog names this exact host or command" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
