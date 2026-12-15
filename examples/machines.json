@@ -1,0 +1,6 @@
+[
+  {"machine": "ci-runner-1", "package": "stats-client", "version": "1.3.0", "installed": false, "ran": false, "has_run_records": true},
+  {"machine": "dev-laptop-2", "package": "stats-client", "version": "1.3.0", "installed": true, "ran": false, "has_run_records": true},
+  {"machine": "dev-laptop-3", "package": "stats-client", "version": "1.3.0", "installed": true, "ran": true, "has_run_records": true},
+  {"machine": "build-box-4", "package": "stats-client", "version": "1.3.0", "installed": true, "ran": false, "has_run_records": false}
+]
