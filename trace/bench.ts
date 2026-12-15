@@ -151,7 +151,7 @@ const recent = allVersions.filter((v) => v.startsWith(`${latestMajor}.`)).slice(
           updatesWithNewCaps++;
           if (flaggedExamples.length < 8) {
             flaggedExamples.push(
-              `- \`${pkg}\` (${vOld} → ${vNew}): ${newlyAdded.map((c) => `\`${c.kind}\` (${c.target})`).join(", ")}`
+              `- \`${pkg}\` (${vOld} → ${vNew}): ${Array.from(new Set(newlyAdded.map((c) => `\`${c.kind}\` (${c.target})`))).join(", ")}`
             );
           }
         }
