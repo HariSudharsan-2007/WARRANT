@@ -1,39 +1,21 @@
-# Thin wrappers over the npm scripts (Windows without make: use `npm run <target>`).
-.PHONY: demo demo-quick demo-lite preflight results test testbed-up testbed-seed testbed-down testbed-reset replays bench
+OPA_VERSION ?= v1.4.2
+UNAME := $(shell uname -s | tr A-Z a-z)
+ARCH := $(shell uname -m | sed -e s/x86_64/amd64/ -e s/aarch64/arm64/)
 
-preflight:       ## read-only check that the laptop can run the demo (Docker, disk, ports, images)
-	node demo/preflight.mjs
+.PHONY: setup opa test check-example
 
-demo:            ## bring up the test bed, seed it, run the whole demo with checks
-	node demo/run-demo.mjs
+setup: opa
+	npm install
 
-demo-quick:      ## same, without the two replays
-	node demo/run-demo.mjs --quick
+opa:
+	@mkdir -p bin
+	@test -x bin/opa || curl -sSL -o bin/opa https://github.com/open-policy-agent/opa/releases/download/$(OPA_VERSION)/opa_$(UNAME)_$(ARCH)_static
+	@chmod +x bin/opa && bin/opa version | head -1
 
-demo-lite:       ## no Docker: plain Node test bed without a git forge (see testbed/README.md)
-	node demo/run-demo.mjs --lite
+test:
+	npm test
 
-results:         ## tests plus result files -> bench/RESULTS-teammate3.md
-	node bench/results-t3.mjs --tests
-
-test:            ## runtime gate, ledger and SHIELD tests (no Docker needed)
-	npm run test:t3
-
-testbed-up:
-	node testbed/seed/up.mjs
-
-testbed-seed:
-	node testbed/seed/seed.mjs
-
-testbed-down:
-	docker compose -f testbed/docker-compose.yml down
-
-testbed-reset:   ## remove containers, volumes and .warrant/ (keys, ledger, results)
-	node testbed/seed/reset.mjs
-
-replays:
-	node replays/indexed-btree/run.mjs
-	node replays/worm/run.mjs
-
-bench:
-	node bench/gate-overhead.mjs
+check-example:
+	node judge/cli/warrant.js check --trace examples/trace-keyv.json --scope examples/approved-scope.yaml --out out/decisions/keyv-6.0.0.json || true
+	node judge/cli/warrant.js check --trace examples/trace-w2.json --scope examples/approved-scope.yaml --out out/decision-w2.json || true
+	node judge/cli/warrant.js check --trace examples/trace-w3.json --scope examples/approved-scope.yaml --out out/decision-w3.json
