@@ -25,6 +25,8 @@ test("gate writes ignore-scripts, overrides and allowlist", () => {
   assert.match(rc, /^ignore-scripts=true$/m);
   assert.doesNotMatch(rc, /ignore-scripts=false/);
   assert.match(rc, /registry=/);
-  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, "package.json"))).overrides, { keyv: "5.6.0" });
+  const pj = JSON.parse(readFileSync(path.join(dir, "package.json")));
+  assert.deepEqual(pj.overrides, { keyv: "5.6.0" });
+  assert.equal(pj.dependencies.keyv, "5.6.0", "direct dependency pinned to the same spec, or npm fails with EOVERRIDE");
   assert.deepEqual(JSON.parse(readFileSync(path.join(dir, ".warrant/allowed-scripts.json"))).allowedScripts, ["esbuild"]);
 });

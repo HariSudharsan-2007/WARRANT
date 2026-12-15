@@ -41,6 +41,11 @@ export function applyInstallGate(projectDir, decisions) {
 
   const pj = path.join(projectDir, "package.json");
   const pkg = JSON.parse(readFileSync(pj, "utf8"));
+  // npm rejects an override for a direct dependency unless the dependency's own spec is the
+  // exact same version (EOVERRIDE), so direct dependencies are pinned in place as well.
+  for (const field of ["dependencies", "devDependencies", "optionalDependencies"])
+    for (const [name, pin] of Object.entries(plan.pins))
+      if (pkg[field]?.[name] !== undefined) pkg[field][name] = pin;
   pkg.overrides = { ...(pkg.overrides ?? {}), ...plan.pins };
   writeFileSync(pj, JSON.stringify(pkg, null, 2) + "\n");
 

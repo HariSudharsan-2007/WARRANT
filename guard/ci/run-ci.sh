@@ -14,7 +14,7 @@ node "$ROOT/judge/cli/warrant.js" ci-gate --lockfile "$PROJECT/package-lock.json
 docker build -q -t warrant-ci "$ROOT/guard/ci" >/dev/null
 
 # Phase 1: fetch dependencies. Network only to the registry, scripts off, empty environment.
-docker run --rm --env-file /dev/null -v "$PROJECT":/work warrant-ci npm ci --ignore-scripts
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp --env-file /dev/null -v "$PROJECT":/work warrant-ci npm ci --ignore-scripts
 
 # Phase 2: build and test with no network at all.
-docker run --rm --network none --env-file /dev/null -v "$PROJECT":/work warrant-ci npm test
+docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp --env-file /dev/null -v "$PROJECT":/work warrant-ci npm test

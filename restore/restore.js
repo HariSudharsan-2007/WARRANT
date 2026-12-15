@@ -36,6 +36,7 @@ function exposedSteps(d) {
 }
 
 export function formatPlan(plan) {
+  if (plan.length === 0) return "  no machine records for this package";
   return plan
     .map((p) => `${p.machine.padEnd(12)} ${p.state.padEnd(22)} -> ${p.action}\n${p.steps.map((s) => `    - ${s}`).join("\n")}`)
     .join("\n");
