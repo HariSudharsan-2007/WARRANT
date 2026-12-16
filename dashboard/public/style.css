@@ -477,7 +477,8 @@ details.more summary { cursor: pointer; color: var(--link); font-weight: 600; ma
 }
 
 /* live map */
-.map-tools { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin: 1.5rem 0 1rem; }
+.map-tools { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin: 1.25rem 0 0; }
+.page-head .map-tools .meta { color: var(--head-text); font-size: .9rem; }
 .map-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 1.25rem; align-items: start; }
 .map-canvas { padding: .5rem; overflow-x: auto; }
 .map-svg { display: block; width: 100%; min-width: 720px; height: auto; }

@@ -437,15 +437,15 @@ function describe(e) {
   switch (e.type) {
     case 'runtime.deny': return ['gate', 'Guard', `Blocked: ${who(e)} tried to ${VERB[e.kind] || e.kind} (${e.target})${on}`, e.need === 99 ? plain(e.why) : `needed W${e.need}, had W${e.have}: ${plain(e.why)}`];
     case 'runtime.report': return ['gate', 'Guard', `Allowed but noted (watch-only mode): ${who(e)} ${does(e)} (${e.target})${on}`, 'this package is not allowed to do this; in blocking mode it would be stopped'];
-    case 'broker.ticket.denied': return ['broker', 'Key safe', `Refused to give the ${e.credential} key to ${who(e)}${on}`, e.reason];
+    case 'broker.ticket.denied': return ['broker', 'Key safe', `Refused ${e.credential ? `the ${e.credential} key` : 'a key'} to ${who(e)}${on}`, e.reason];
     case 'broker.ticket.issued': return ['broker', 'Key safe', `Gave ${who(e)} a single-use ${e.credential} key to ${e.operation} ${e.destination}${on}`, null];
     case 'broker.forward': return ['broker', 'Key safe', `Single-use key used: ${e.method} ${e.path} (${e.status})`, null];
     case 'broker.publish': return ['broker', 'Key safe', `Published ${e.package}@${e.version} with the team's signed approval`, e.approvers ? `approved by ${e.approvers.join(', ')}` : null];
     case 'broker.publish.denied': return ['broker', 'Key safe', `Refused to publish ${e.package}@${e.version}`, e.reason];
-    case 'tripwire.fired': return ['tripwire', 'Bait alarm', `Alarm: a fake ${e.decoy_kind} key planted on ${e.machine} was used at the ${e.where} (${e.method} ${e.path})`, 'someone stole it'];
-    case 'machine.isolated': return ['tripwire', 'Bait alarm', `${e.machine} cut off: its keys no longer work`, e.reason];
+    case 'tripwire.fired': return ['tripwire', 'Alarm', `Alarm: a fake ${e.decoy_kind} key planted on ${e.machine} was used at the ${e.where} (${e.method} ${e.path})`, 'someone stole it'];
+    case 'machine.isolated': return ['tripwire', 'Alarm', `${e.machine} cut off: its keys no longer work`, e.reason];
     case 'judge.decision': return ['judge', 'Update check', `${e.package}@${e.version}: ${e.verdict === 'allow' ? 'allowed' : 'held'}`, e.verdict === 'allow' ? null : `${plural(e.deny, 'new ability', 'new abilities')} without enough proof${e.pin ? `, projects stay on ${e.pin}` : ''}`];
-    case 'machine.enrolled': return ['broker', 'Key safe', `${e.machine} set up; fake bait keys planted (${(e.decoys || []).join(', ')})`, null];
+    case 'machine.enrolled': return ['broker', 'Bait keys', `${e.machine} set up; fake bait keys planted (${(e.decoys || []).join(', ')})`, null];
     case 'runtime.start': return ['gate', 'Guard', `Guard started in ${e.mode} mode for ${e.script}${on}`, null];
     case 'run.loaded': return ['gate', 'Guard', `Loaded ${e.package}@${e.version}${on}`, null];
     default: return ['judge', e.source || 'WARRANT', sentence(String(e.type).replace(/\./g, ' ')), null];
@@ -797,7 +797,19 @@ async function mapPlay(item, ms, count) {
   const toLog = async (from) => { if (count) MS.count += 1; mapStats(); if (from) await hop(from, 'log', ms); else lightNode('log'); };
   let warn = false;
   switch (e.type) {
-    case 'judge.decision': warn = e.verdict !== 'allow'; bump('decisions'); bump(warn ? 'held' : 'allowed'); mapStats(); await hop('judge', 'decision', ms, warn); feed(e.at, src, text, warn, replay); await toLog('decision'); return;
+    case 'judge.decision': {
+      warn = e.verdict !== 'allow'; bump('decisions'); bump(warn ? 'held' : 'allowed'); mapStats();
+      if (e.source === 'judge') {
+        // JUDGE decided from a TRACE result: the package went through every step before it
+        lightNode('update'); mstat('update', `${e.package} ${e.version}`);
+        await hop('update', 'fetch', ms);
+        await Promise.all([hop('fetch', 'trace', ms), hop('history', 'trace', ms)]);
+        await Promise.all([hop('trace', 'judge', ms), hop('rules', 'judge', ms)]);
+      } else await hop('rules', 'judge', ms);
+      await hop('judge', 'decision', ms, warn);
+      feed(e.at, e.source === 'judge' ? 'TRACE and JUDGE' : 'JUDGE', `${text}${warn ? `: ${plural(e.deny, 'new ability', 'new abilities')} without enough proof${e.pin ? `, stays on ${e.pin}` : ''}` : ''}`, warn, replay);
+      await toLog('decision'); return;
+    }
     case 'run.loaded': bump('loaded'); lightNode('code'); break;
     case 'runtime.start': lightNode('guard'); break;
     case 'runtime.deny': warn = true; bump('denied'); mapStats(); feed(e.at, src, text, warn, replay); await hop('code', 'guard', ms); await hop('guard', 'stopped', ms, true); await toLog('stopped'); return;
