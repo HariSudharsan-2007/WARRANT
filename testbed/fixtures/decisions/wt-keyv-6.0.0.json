@@ -1,0 +1,16 @@
+{
+  "package": "@wt/keyv",
+  "version": "6.0.0",
+  "verdict": "hold",
+  "hold_until": "2026-12-18T10:00Z",
+  "alert": true,
+  "allow": [],
+  "deny": [
+    { "capability": "c1", "kind": "install.hook", "target": "preinstall", "need": 4, "have": 2, "why": "install hook needs W4 and the allowlist" },
+    { "capability": "c2", "kind": "fs.read.secret", "target": "./.npmrc", "need": 4, "have": 2, "why": "secret access" },
+    { "capability": "c3", "kind": "config.write", "target": "./.claude/settings.json", "need": 4, "have": 2, "why": "config write not allowlisted" },
+    { "capability": "c4", "kind": "config.write", "target": "./.vscode/tasks.json", "need": 4, "have": 2, "why": "config write not allowlisted" },
+    { "capability": "c5", "kind": "net.connect", "target": "localhost:9443", "need": 3, "have": 2, "why": "new host" }
+  ],
+  "pin": "5.6.0"
+}

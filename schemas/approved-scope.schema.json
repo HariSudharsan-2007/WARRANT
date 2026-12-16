@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://warrant.dev/schemas/approved-scope.schema.json",
+  "title": "approved-scope.yaml",
+  "type": "object",
+  "required": ["packages"],
+  "properties": {
+    "packages": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "version": { "type": "string", "description": "last warranted version" },
+          "maintainers": { "type": "array", "items": { "type": "string" } },
+          "net.connect": { "type": "array", "items": { "type": "string" } },
+          "proc.spawn": { "type": "array", "items": { "type": "string" } },
+          "fs.read.secret": { "type": "array", "items": { "type": "string" } },
+          "code.load": { "type": "array", "items": { "type": "string" } },
+          "install.hook": { "type": "array", "items": { "type": "string" } },
+          "config.write": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "allowlist": {
+      "type": "object",
+      "properties": {
+        "fs.read.secret": { "type": "array", "items": { "type": "string" } },
+        "config.write": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

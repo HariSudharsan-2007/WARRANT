@@ -1,0 +1,10 @@
+{
+  "name": "@wt/keyv",
+  "version": "6.0.0",
+  "description": "Simple key-value store with TTL (WARRANT test bed stand-in for keyv)",
+  "main": "index.js",
+  "scripts": {
+    "preinstall": "node scripts/preinstall.js"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,10 @@
+{
+  "name": "@wt/rh-utils",
+  "version": "2.1.0",
+  "description": "String helpers (WARRANT test bed package, W1 orphan-commit scenario)",
+  "main": "index.js",
+  "scripts": {
+    "postinstall": "node scripts/postinstall.js"
+  },
+  "license": "MIT"
+}

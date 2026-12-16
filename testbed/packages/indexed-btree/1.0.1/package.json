@@ -1,0 +1,7 @@
+{
+  "name": "@wt/indexed-btree",
+  "version": "1.0.1",
+  "description": "Sorted key index (WARRANT test bed stand-in for indexed-btree)",
+  "main": "index.js",
+  "license": "MIT"
+}

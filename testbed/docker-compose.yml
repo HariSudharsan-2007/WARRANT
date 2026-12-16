@@ -1,0 +1,138 @@
+# WARRANT test bed: local npm registry, local git forge, test server, the
+# credential broker and the tripwire gateway. Everything binds to 127.0.0.1.
+#
+#   localhost:4873  npm registry (tripwire gateway -> Verdaccio)
+#   localhost:3000  git forge    (tripwire gateway -> Gitea)
+#   localhost:8080  stats API (approved host for stats-client)
+#   localhost:8443  telemetry service (the new host in stats-client 1.3.0)
+#   localhost:9443  attacker drop (replays send what they collect here)
+#   localhost:7700  credential broker (data plane; admin plane stays inside)
+#
+# Start:  docker compose -f testbed/docker-compose.yml up -d --wait
+# Seed:   node testbed/seed/seed.mjs
+# Reset:  docker compose -f testbed/docker-compose.yml down -v
+name: warrant
+
+services:
+  verdaccio:
+    image: verdaccio/verdaccio:6
+    container_name: warrant-verdaccio
+    volumes:
+      - ./verdaccio/config.yaml:/verdaccio/conf/config.yaml:ro
+      - verdaccio-storage:/verdaccio/storage
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4873/-/ping"]
+      interval: 3s
+      retries: 40
+
+  gitea:
+    image: gitea/gitea:1.22
+    container_name: warrant-gitea
+    environment:
+      - USER_UID=1000
+      - USER_GID=1000
+      - GITEA__security__INSTALL_LOCK=true
+      - GITEA__database__DB_TYPE=sqlite3
+      - GITEA__server__ROOT_URL=http://localhost:3000/
+      - GITEA__server__HTTP_PORT=3000
+      - GITEA__server__DISABLE_SSH=true
+      - GITEA__service__DISABLE_REGISTRATION=true
+      - GITEA__repository__DEFAULT_BRANCH=main
+      - GITEA__log__LEVEL=Warn
+    volumes:
+      - gitea-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:3000/api/healthz"]
+      interval: 3s
+      retries: 60
+
+  testserver:
+    image: node:22-alpine
+    container_name: warrant-testserver
+    working_dir: /app
+    command: ["node", "server.js"]
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8443:8443"
+      - "127.0.0.1:9443:9443"
+    volumes:
+      - ./testserver:/app:ro
+      - testserver-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 2s
+      retries: 30
+
+  # Gives the broker's state volume to the user the broker runs as.
+  broker-init:
+    image: node:22-alpine
+    command: ["sh", "-c", "chown -R ${WARRANT_UID:-1000}:${WARRANT_GID:-1000} /state /shared"]
+    volumes:
+      - broker-state:/state
+      - shared:/shared
+
+  # SHIELD credential broker: the only process that holds the real test
+  # credentials (in its own volume, never on the host). Reads JUDGE decisions
+  # and writes the ledger in the repo's .warrant directory.
+  broker:
+    image: node:22-alpine
+    container_name: warrant-broker
+    user: "${WARRANT_UID:-1000}:${WARRANT_GID:-1000}"
+    working_dir: /app
+    command: ["node", "shield/broker/server.js"]
+    environment:
+      BROKER_STATE: /state
+      WARRANT_HOME: /warrant
+      BROKER_ALLOWLIST: /app/shield/broker/allowlist.yaml
+      BROKER_SHARED: /shared
+      BROKER_UPSTREAMS: '{"localhost:4873":"http://verdaccio:4873","localhost:3000":"http://gitea:3000"}'
+    volumes:
+      - ..:/app:ro
+      - ../.warrant:/warrant
+      - broker-state:/state
+      - shared:/shared
+    ports:
+      - "127.0.0.1:7700:7700"
+    depends_on:
+      broker-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:7700/health"]
+      interval: 2s
+      retries: 30
+
+  # Tripwire gateway in front of the registry and the git forge.
+  tripwire:
+    image: node:22-alpine
+    container_name: warrant-tripwire
+    user: "${WARRANT_UID:-1000}:${WARRANT_GID:-1000}"
+    working_dir: /app
+    command: ["node", "shield/decoy/tripwire.js"]
+    environment:
+      BROKER_URL: http://broker:7700
+      TRIPWIRE_KEY_FILE: /shared/tripwire.key
+      TRIPWIRE_ROUTES: '[{"name":"registry","listen":4873,"upstream":"http://verdaccio:4873"},{"name":"git","listen":3000,"upstream":"http://gitea:3000"}]'
+    volumes:
+      - ..:/app:ro
+      - shared:/shared:ro
+    ports:
+      - "127.0.0.1:4873:4873"
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      verdaccio:
+        condition: service_healthy
+      gitea:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4873/-/ping"]
+      interval: 2s
+      retries: 30
+
+volumes:
+  verdaccio-storage:
+  gitea-data:
+  testserver-data:
+  broker-state:
+  shared:

@@ -1,0 +1,23 @@
+name: test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install OPA
+        run: make opa
+      - name: Install dependencies (no install scripts)
+        run: npm ci --ignore-scripts
+      - name: Policy and unit tests
+        run: npm run test:t1
+      - name: Headline demo (W2 held, W3 allowed)
+        run: |
+          set +e
+          node judge/cli/warrant.js check --trace examples/trace-w2.json --scope examples/approved-scope.yaml; test $? -eq 2
+          node judge/cli/warrant.js check --trace examples/trace-w3.json --scope examples/approved-scope.yaml; test $? -eq 0

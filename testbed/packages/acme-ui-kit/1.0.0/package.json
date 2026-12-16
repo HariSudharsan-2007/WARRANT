@@ -1,0 +1,7 @@
+{
+  "name": "@acme/ui-kit",
+  "version": "1.0.0",
+  "description": "Acme's shared UI helpers (organisation package in the WARRANT test bed)",
+  "main": "index.js",
+  "license": "UNLICENSED"
+}
