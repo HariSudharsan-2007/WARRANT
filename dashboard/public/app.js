@@ -31,6 +31,7 @@ const ICONS = {
   broker: ['M14.5 4.5a5 5 0 1 0 0 7 5 5 0 0 0 0-7Z', 'M10.9 11.6 3.5 19v2h3v-2h2v-2h2l1.4-1.4'],
   tripwire: ['M12 4 2.5 20h19z', 'M12 10v4.5', 'M12 17.2v.3'],
   judge: ['M12 4v16', 'M7 20h10', 'M5 7h14', 'M5 7l-2.5 6a2.5 2.5 0 0 0 5 0z', 'M19 7l-2.5 6a2.5 2.5 0 0 0 5 0z'],
+  arrow: ['M7 17 17 7', 'M8 7h9v9'],
   chain: ['M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1', 'M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'],
 };
 function icon(name) {
@@ -371,22 +372,87 @@ async function loadActivity() {
   }
 }
 
+// ---- Home: every figure comes from the latest run ----
+const TITLES = {
+  '@w3/stats-client': ['Reviewed telemetry change', 'A new host, merged through a pull request an independent reviewer approved.'],
+  '@w2/stats-client': ['Same change, no review', 'Identical code, pushed straight to main by the maintainer account.'],
+  '@wt/keyv': ['Install hook steals tokens', 'A preinstall script reads .npmrc and rewrites editor and agent configuration.'],
+  '@wt/router-core': ['Code in no commit', 'The published file has lines no commit in the repository contains.'],
+  '@wt/color-utils': ['Worm in no commit', 'A postinstall worm that harvests every token it can find, then spreads.'],
+  '@wt/rh-utils': ['Release off the default branch', 'Tagged from a commit that main never reaches.'],
+  '@wt/indexed-btree': ['New program, no review', 'A new host, only contacted after a timer fires.'],
+};
+const SEVERITY = { 'install.hook': 0, 'fs.read.secret': 1, 'config.write': 2, 'proc.spawn': 3, 'code.load': 4, 'net.connect': 5 };
+function openCheck(row) {
+  fields.package.value = row.package; fields.from.value = row.from; fields.to.value = row.to;
+  $('#f-approve-old').checked = false; $('#f-registry').value = 'auto';
+  location.hash = '#check';
+  form.requestSubmit();
+}
+async function loadHome() {
+  try {
+    const [t, a, s] = await Promise.all([api('/api/testbed'), api('/api/activity?limit=1').catch(() => null), STATIC ? site() : Promise.resolve(null)]);
+    if (!t.ran) { $('#home-figures').replaceChildren(h('div', { class: 'wrap figures-row' }, h('p', {}, 'Run the test bed once (Test bed, then "Run TRACE and JUDGE again") to fill this page.'))); return; }
+    const good = t.rows.filter((r) => r.ok).length;
+    const attacks = t.rows.filter((r) => r.expected && r.expected.verdict === 'hold'), held = attacks.filter((r) => r.verdict === 'hold');
+    const clean = t.rows.filter((r) => r.expected && r.expected.verdict === 'allow'), allowed = clean.filter((r) => r.verdict === 'allow');
+    const npm = s ? s.checks.filter((c) => !c.package.startsWith('@w')) : [];
+    const fig = (value, label, cls) => h('div', { class: `figure ${cls || ''}` }, h('strong', {}, value), h('span', {}, label));
+    $('#home-figures').replaceChildren(h('div', { class: 'wrap figures-row' },
+      fig(`${good}/${t.rows.length}`, 'test bed updates decided as expected'),
+      npm.length ? fig(String(npm.length), `real npm updates traced (${npm.map((c) => c.package).join(', ')})`) : null,
+      a ? fig(String(a.count), a.ok ? 'ledger entries, hash chain intact' : 'ledger entries, chain BROKEN', a.ok ? 'ok' : 'bad') : null,
+      fig(new Date(t.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), STATIC ? 'recorded by GitHub Actions' : 'last run on this computer')));
+    const order = ['@wt/keyv', '@w2/stats-client', '@w3/stats-client'];
+    const rows = [...t.rows].sort((x, y) => ((order.indexOf(x.package) + 1 || 9) - (order.indexOf(y.package) + 1 || 9)));
+    $('#home-tiles').replaceChildren(...rows.map((r) => {
+      const states = r.capabilities.map((c) => judged(r.decision, c).state);
+      const tone = states.includes('block') ? 'block' : r.verdict === 'hold' ? 'hold' : 'allow';
+      const top = [...r.capabilities].sort((x, y) => SEVERITY[x.kind] - SEVERITY[y.kind])[0];
+      const w = weakest(r);
+      const [title, text] = TITLES[r.package] || [r.package, r.expected ? r.expected.why : ''];
+      const b = h('button', { type: 'button', class: `tile ${tone}`, 'aria-label': `${title}: open the check for ${r.package} ${r.to}` },
+        h('span', { class: 'tile-top' }, h('span', { class: 'tile-pkg' }, r.package), h('span', { class: 'tile-verdict' }, r.verdict === 'allow' ? 'Allowed' : tone === 'block' ? 'Held, part blocked' : 'Held')),
+        h('span', { class: 'tile-title' }, title),
+        h('span', { class: 'tile-text' }, text),
+        h('span', { class: 'tile-foot' }, top ? h('span', { class: 'tile-icon' }, icon(top.kind)) : null, w ? h('span', { class: 'tile-level' }, `Evidence W${w.have}${w.need === 99 ? ', blocked' : w.need !== undefined ? ` of W${w.need}` : ''}`) : null, h('span', { class: 'tile-go' }, icon('arrow'))));
+      b.addEventListener('click', () => openCheck(r));
+      return b;
+    }));
+    $('#home-stat').replaceChildren(
+      h('p', { class: 'big-stat' }, `${held.length} of ${attacks.length}`),
+      h('p', { class: 'big-stat-label' }, 'attacks held before install'),
+      h('p', { class: 'big-stat-text' }, `And ${allowed.length} of ${clean.length} independently reviewed change${clean.length === 1 ? ' was' : 's were'} allowed, so honest releases still ship. ${STATIC ? 'Recorded' : 'Decided'} ${fmtDate(t.at)}, with evidence from ${t.evidence}.`));
+  } catch (err) {
+    $('#home-figures').replaceChildren(h('div', { class: 'wrap figures-row' }, h('p', {}, err.message)));
+  }
+}
+for (const a of document.querySelectorAll('[data-open]')) {
+  a.addEventListener('click', async (e) => {
+    e.preventDefault();
+    const t = await api('/api/testbed').catch(() => null);
+    const row = t && t.ran && t.rows.find((r) => r.package === a.dataset.open);
+    if (row) openCheck(row); else location.hash = '#check';
+  });
+}
+
 // ---- views ----
-const VIEWS = ['check', 'testbed', 'activity', 'levels'];
+const VIEWS = ['home', 'check', 'testbed', 'activity', 'levels'];
 let refresh = null;
 function route() {
-  const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'check';
+  const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
   for (const name of VIEWS) $(`#view-${name}`).hidden = name !== v;
   for (const a of document.querySelectorAll('.nav a')) {
     if (a.dataset.view === v) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  document.title = `${{ check: 'Check an update', testbed: 'Test bed scenarios', activity: 'Activity', levels: 'How levels work' }[v]}: WARRANT`;
+  document.title = `${{ home: 'Signed isn\u2019t the same as checked', check: 'Check an update', testbed: 'Test bed scenarios', activity: 'Activity', levels: 'How levels work' }[v]}: WARRANT`;
   clearInterval(refresh);
+  if (v === 'home') loadHome();
   if (v === 'testbed') loadTestbed(false);
   if (v === 'activity') { loadActivity(); if (!STATIC) refresh = setInterval(loadActivity, 5000); } // live: new denials appear during the demo
 }
-window.addEventListener('hashchange', () => { route(); $('#main').focus(); });
+window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); $('#main').focus({ preventScroll: true }); });
 
 (async function start() {
   if (STATIC) {
