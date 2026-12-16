@@ -46,19 +46,47 @@ function run(label, args, timeoutMs, onStage) {
   });
 }
 
+// ---- live map: check steps seen by this server, kept in memory (the ledger holds everything else) ----
+const STEPS = [];
+let stepSeq = 0;
+function remember(item) {
+  STEPS.push({ seq: ++stepSeq, at: new Date().toISOString(), ...item });
+  if (STEPS.length > 200) STEPS.shift();
+}
+export function live(ledgerAfter, stepAfter) {
+  const file = FILE_LEDGER();
+  let entries = [];
+  if (fs.existsSync(file)) entries = fs.readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  const out = { ledger: entries.length ? entries[entries.length - 1].seq : 0, step: stepSeq, entries: [], steps: [] };
+  if (ledgerAfter < 0 || ledgerAfter > out.ledger) {
+    // first look (or the ledger was reset): totals only, nothing to play
+    out.totals = {};
+    for (const e of entries) out.totals[e.type] = (out.totals[e.type] || 0) + 1;
+    out.held = entries.filter((e) => e.type === 'judge.decision' && e.verdict !== 'allow').length;
+    out.allowed = entries.filter((e) => e.type === 'judge.decision' && e.verdict === 'allow').length;
+    out.count = entries.length;
+    out.ok = ledger.verify(file).ok;
+  } else out.entries = entries.filter((e) => e.seq > ledgerAfter).slice(-300);
+  if (stepAfter >= 0) out.steps = STEPS.filter((x) => x.seq > stepAfter);
+  return out;
+}
+
 async function checkUpdate(body, onStage) {
   const pkg = String(body.package || '').trim(), from = String(body.from || '').trim(), to = String(body.to || '').trim();
   if (!NAME.test(pkg) || pkg.length > 214) return [400, { error: 'Enter an npm package name, such as @wt/keyv or dotenv.' }];
   if (!(from === 'none' || VERSION.test(from)) || !VERSION.test(to)) return [400, { error: 'Enter both versions, such as 5.6.0 and 6.0.0 (from can be "none" for a new dependency).' }];
-  const args = [path.join(ROOT, 'pipeline', 'check-update.mjs'), pkg, from, to, '--json', ...(onStage ? ['--progress'] : [])];
+  const args = [path.join(ROOT, 'pipeline', 'check-update.mjs'), pkg, from, to, '--json', '--progress'];
   if (body.approveOld) args.push('--approve-old');
   if (['testbed', 'npm'].includes(body.registry)) args.push('--registry', body.registry);
-  const r = await run(`checking ${pkg} ${from} -> ${to}`, args, 10 * 60 * 1000, onStage);
+  remember({ id: 'update', state: 'start', package: pkg, from, to });
+  const r = await run(`checking ${pkg} ${from} -> ${to}`, args, 10 * 60 * 1000, (stage) => { remember({ ...stage, package: pkg, to }); if (onStage) onStage(stage); });
+  if (r.code !== 0 && r.code !== 2) remember({ id: 'update', state: 'fail', package: pkg, to });
   if (r.code !== 0 && r.code !== 2) return [422, { error: (r.err || r.out).trim().split('\n').slice(-3).join('\n') || 'check-update failed' }];
   let result;
   try { result = JSON.parse(r.out); } catch { return [500, { error: 'check-update gave no result' }]; }
   // paths relative to the project: the page may be on a projector, and absolute paths show the user's home folder
   for (const k of ['trace_file', 'decision_file']) if (result[k]) result[k] = path.relative(ROOT, result[k]) || result[k];
+  remember({ id: 'decision', state: 'done', package: pkg, to, verdict: result.decision.verdict, pin: result.decision.pin });
   return [200, result];
 }
 
@@ -147,7 +175,9 @@ export function createServer() {
           const args = [path.join(ROOT, 'pipeline', 'testbed.mjs'), '--quiet', ...(body.gitea ? ['--gitea'] : [])];
           const r = await run('running TRACE -> JUDGE over the test bed', args, 10 * 60 * 1000);
           if (r.code !== 0 && !fs.existsSync(path.join(home(), 'pipeline', 'summary.json'))) return send(res, 422, { error: (r.err || r.out).trim().split('\n').slice(-3).join('\n') });
-          return send(res, 200, testbed());
+          const t = testbed();
+          if (t.ran) for (const row of t.rows) remember({ id: 'decision', state: 'done', package: row.package, to: row.to, verdict: row.verdict, pin: row.pin, testbed: true });
+          return send(res, 200, t);
         }
         return send(res, 404, { error: 'not found' });
       }
@@ -155,6 +185,10 @@ export function createServer() {
       if (url.pathname === '/api/testbed') return send(res, 200, testbed());
       if (url.pathname === '/api/activity') return send(res, 200, activity(Math.min(Number(url.searchParams.get('limit')) || 300, 2000)));
       if (url.pathname === '/api/status') return send(res, 200, { busy });
+      if (url.pathname === '/api/live') {
+        const n = (k) => { const raw = url.searchParams.get(k); const v = raw === null || raw === '' ? NaN : Number(raw); return Number.isInteger(v) ? v : -1; };
+        return send(res, 200, live(n('ledger'), n('step')));
+      }
       const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
       if (!/^[a-z0-9-]+\.(html|js|css|svg)$/.test(file)) return send(res, 404, 'not found', 'text/plain');
       const full = path.join(PUBLIC, file);

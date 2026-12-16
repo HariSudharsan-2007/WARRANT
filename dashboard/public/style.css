@@ -475,3 +475,37 @@ details.more summary { cursor: pointer; color: var(--link); font-weight: 600; ma
   .flow-text { grid-column: 2; margin: 0; }
   .flow-time { grid-column: 3; grid-row: 1; margin: 0; }
 }
+
+/* live map */
+.map-tools { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin: 1.5rem 0 1rem; }
+.map-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 1.25rem; align-items: start; }
+.map-canvas { padding: .5rem; overflow-x: auto; }
+.map-svg { display: block; width: 100%; min-width: 720px; height: auto; }
+.mlane-bg { fill: var(--sheet); }
+.mlane-bg.alt { fill: var(--paper); }
+.mlane { font: 600 13px var(--serif); fill: var(--ink-3); }
+.medge { fill: none; stroke: var(--teal-line); stroke-width: 1.6; stroke-linejoin: round; }
+.medge.dashed { stroke-dasharray: 5 4; }
+.medge.on { stroke: var(--teal-2); stroke-width: 2.4; }
+.marrow { fill: var(--teal-line); }
+.mnode rect { fill: #fff; stroke: var(--rule); stroke-width: 1.2; }
+.mrule { stroke: var(--teal); stroke-width: 3; }
+.mname { font: 700 15px var(--serif); fill: var(--ink); }
+.mwhat { font: 12px var(--font); fill: var(--ink-2); }
+.mstat { font: 11px var(--mono); fill: var(--teal); }
+.mdot { fill: var(--teal-2); stroke: #fff; stroke-width: 1.5; }
+.mdot.warn { fill: var(--block); }
+.mnode.lit rect { animation: m-lit 1.4s ease-out; }
+.mnode.lit.warn rect { animation: m-warn 1.6s ease-out; }
+@keyframes m-lit { 0% { fill: var(--cobalt-soft); stroke: var(--teal-2); stroke-width: 3.5; } 100% { fill: #fff; stroke: var(--rule); stroke-width: 1.2; } }
+@keyframes m-warn { 0% { fill: var(--hold-bg); stroke: var(--block); stroke-width: 3.5; } 100% { fill: #fff; stroke: var(--rule); stroke-width: 1.2; } }
+.map-feed { padding: 1rem 1.1rem; max-height: 660px; overflow-y: auto; }
+.map-feed h2 { margin: 0 0 .75rem; font-size: 1.15rem; }
+.map-feed-list { list-style: none; margin: 0; padding: 0; }
+.map-feed-list li { display: grid; grid-template-columns: auto 1fr; column-gap: .6rem; padding: .55rem 0; border-top: 1px solid var(--rule-soft); font-size: .875rem; line-height: 1.4; }
+.map-feed-list li > span:last-child { grid-column: 1 / -1; }
+.map-feed-list li.warn > span:last-child { color: var(--block); }
+.map-feed-list li.empty { display: block; color: var(--ink-3); border: 0; }
+.map-feed-list time { font: 11px var(--mono); color: var(--ink-3); }
+.map-feed-src { font-weight: 600; color: var(--teal); font-size: .8rem; }
+@media (max-width: 1000px) { .map-grid { grid-template-columns: 1fr; } .map-feed { max-height: 360px; } }

@@ -626,8 +626,278 @@ for (const a of document.querySelectorAll('[data-open]')) {
   });
 }
 
+// ---- Live map: each part of WARRANT lights up when it really acts ----
+const NW = 160, NH = 76, COL = [20, 215, 410, 605, 800];
+const MAP_NODES = {
+  update: [COL[0], 52, 'An update arrives', 'A new version on npm'],
+  fetch: [COL[1], 52, 'Download', 'Gets both versions'],
+  trace: [COL[2], 52, 'TRACE', 'Finds what is new'],
+  judge: [COL[3], 52, 'JUDGE', 'Weighs the proof'],
+  decision: [COL[4], 52, 'Decision', 'Allowed or held'],
+  history: [COL[2], 158, 'Project history', 'Commits and reviews'],
+  rules: [COL[3], 158, 'Rules', 'Rego policy, W0 to W4'],
+  code: [COL[0], 300, 'Package code', 'Runs inside Node.js'],
+  guard: [COL[1], 300, 'Guard', 'Checks every action'],
+  stopped: [COL[2], 300, 'Stopped', 'Refused actions'],
+  keysafe: [COL[1], 406, 'Key safe', 'Hands out one-use keys'],
+  bait: [COL[0], 540, 'Bait keys', 'Fake keys for malware'],
+  alarm: [COL[1], 540, 'Alarm', 'A bait key was used'],
+  cutoff: [COL[2], 540, 'Machine cut off', 'Its keys stop working'],
+  log: [COL[4], 300, 'Activity log', 'Each entry locked'],
+};
+const LOG_H = 316;
+const MAP_EDGES = [
+  ['update', 'fetch'], ['fetch', 'trace'], ['history', 'trace'], ['trace', 'judge'], ['rules', 'judge'], ['judge', 'decision'],
+  ['decision', 'guard', true], ['code', 'guard'], ['guard', 'stopped'], ['guard', 'keysafe'],
+  ['bait', 'alarm'], ['alarm', 'cutoff'],
+  ['decision', 'log', true], ['stopped', 'log', true], ['keysafe', 'log', true], ['cutoff', 'log', true],
+];
+const LANES = [[0, 'I', 'Before install'], [262, 'II', 'While it runs'], [500, 'III', 'After a leak']];
+const nodeH = (id) => (id === 'log' ? LOG_H : NH);
+function edgePath(a, b) {
+  const [sx, sy] = MAP_NODES[a], [tx, ty] = MAP_NODES[b], sh = nodeH(a), th = nodeH(b);
+  if (tx >= sx + NW) {
+    // to the right: leave from the right side, arrive on the left side
+    const y1 = sy + sh / 2, y2 = Math.min(Math.max(y1, ty + 14), ty + th - 14), x1 = sx + NW, x2 = tx;
+    if (y1 === y2) return `M${x1} ${y1} H${x2}`;
+    const mx = x1 + (x2 - x1) / 2;
+    return `M${x1} ${y1} H${mx} V${y2} H${x2}`;
+  }
+  // up or down, with a turn in the gap between the rows
+  const x1 = sx + NW / 2, x2 = tx + NW / 2;
+  if (ty > sy) { const y1 = sy + sh, y2 = ty, my = x1 === x2 ? y2 : ty - 26; return x1 === x2 ? `M${x1} ${y1} V${y2}` : `M${x1} ${y1} V${my} H${x2} V${y2}`; }
+  return `M${x1} ${sy} V${ty + th}`;
+}
+const mapEls = {};
+function drawMap() {
+  const svg = svgEl('svg', { viewBox: '0 0 990 632', class: 'map-svg', role: 'img', 'aria-label': 'Map of WARRANT: before install, while it runs, after a leak' });
+  for (const [y, n, label] of LANES) {
+    svg.append(svgEl('rect', { x: 0, y, width: 990, height: y === 500 ? 132 : 238, class: `mlane-bg${n === 'II' ? ' alt' : ''}` }));
+    const t = svgEl('text', { x: 14, y: y + 22, class: 'mlane' }); t.textContent = `${n}. ${label}`; svg.append(t);
+  }
+  const defs = svgEl('defs', {});
+  const marker = svgEl('marker', { id: 'm-arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' });
+  marker.append(svgEl('path', { d: 'M0 1 L9 5 L0 9 z', class: 'marrow' }));
+  defs.append(marker); svg.append(defs);
+  mapEls.edges = {};
+  for (const [a, b, dashed] of MAP_EDGES) {
+    const p = svgEl('path', { d: edgePath(a, b), class: `medge${dashed ? ' dashed' : ''}`, 'marker-end': 'url(#m-arrow)' });
+    mapEls.edges[`${a}>${b}`] = p; svg.append(p);
+  }
+  mapEls.nodes = {};
+  for (const [id, [x, y, name, what]] of Object.entries(MAP_NODES)) {
+    const hgt = nodeH(id), g = svgEl('g', { class: 'mnode', transform: `translate(${x} ${y})` });
+    g.append(svgEl('rect', { width: NW, height: hgt, rx: 2 }), svgEl('line', { x1: 0, y1: 1.5, x2: NW, y2: 1.5, class: 'mrule' }));
+    const tn = svgEl('text', { x: 12, y: 27, class: 'mname' }); tn.textContent = name;
+    const tw = svgEl('text', { x: 12, y: 46, class: 'mwhat' }); tw.textContent = what;
+    const ts = svgEl('text', { x: 12, y: 65, class: 'mstat' });
+    g.append(tn, tw, ts);
+    const extra = [];
+    if (id === 'log') for (let i = 0; i < 3; i++) { const t = svgEl('text', { x: 12, y: 90 + i * 19, class: 'mstat' }); extra.push(t); g.append(t); }
+    mapEls.nodes[id] = { g, stat: ts, extra };
+    svg.append(g);
+  }
+  mapEls.dots = svgEl('g', {}); svg.append(mapEls.dots);
+  $('#map-canvas').replaceChildren(svg);
+}
+
+const MS = { decisions: 0, held: 0, allowed: 0, loaded: 0, denied: 0, noted: 0, issued: 0, refused: 0, enrolled: 0, fired: 0, isolated: 0, count: 0, ok: true, guardMode: '' };
+const mstat = (id, text) => { if (mapEls.nodes) mapEls.nodes[id].stat.textContent = text; };
+function mapStats() {
+  mstat('judge', `${plural(MS.decisions, 'decision', 'decisions')}`);
+  mstat('decision', `${MS.held} held, ${MS.allowed} allowed`);
+  mstat('rules', 'proof levels W0-W4');
+  mstat('code', `${plural(MS.loaded, 'package', 'packages')} loaded`);
+  mstat('guard', `${MS.denied} blocked, ${MS.noted} noted`);
+  mstat('stopped', `${plural(MS.denied, 'action', 'actions')} refused`);
+  mstat('keysafe', `${MS.issued} given, ${MS.refused} refused`);
+  mstat('bait', `planted ${plural(MS.enrolled, 'time', 'times')}`);
+  mstat('alarm', `${plural(MS.fired, 'alarm', 'alarms')}`);
+  mstat('cutoff', `${plural(MS.isolated, 'machine', 'machines')}`);
+  mstat('log', `${MS.count} entries`);
+  if (mapEls.nodes) {
+    const [a, b, c] = mapEls.nodes.log.extra;
+    a.textContent = MS.ok ? 'untouched' : 'tampered with';
+    b.textContent = 'every block, key,';
+    c.textContent = 'alarm and decision';
+  }
+}
+function mapTotals(t) {
+  const n = (k) => t.totals[k] || 0;
+  Object.assign(MS, {
+    decisions: n('judge.decision'), held: t.held, allowed: t.allowed, loaded: n('run.loaded'), denied: n('runtime.deny'), noted: n('runtime.report'),
+    issued: n('broker.ticket.issued'), refused: n('broker.ticket.denied'), enrolled: n('machine.enrolled'), fired: n('tripwire.fired'), isolated: n('machine.isolated'), count: t.count, ok: t.ok,
+  });
+  mapStats();
+}
+function lightNode(id, warn) {
+  const g = mapEls.nodes && mapEls.nodes[id] && mapEls.nodes[id].g;
+  if (!g) return;
+  g.classList.remove('lit', 'warn'); void g.getBBox(); // restart the glow
+  g.classList.add('lit'); if (warn) g.classList.add('warn');
+}
+const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function hop(a, b, ms, warn) {
+  const p = mapEls.edges && mapEls.edges[`${a}>${b}`];
+  lightNode(a, false);
+  if (!p || REDUCED) { lightNode(b, warn); return new Promise((r) => setTimeout(r, ms / 2)); }
+  p.classList.add('on');
+  const dot = svgEl('circle', { r: 5.5, class: `mdot${warn ? ' warn' : ''}` });
+  mapEls.dots.append(dot);
+  const len = p.getTotalLength(), t0 = performance.now();
+  return new Promise((resolve) => {
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / ms), pt = p.getPointAtLength(len * k);
+      dot.setAttribute('cx', pt.x); dot.setAttribute('cy', pt.y);
+      if (k < 1) requestAnimationFrame(step);
+      else { dot.remove(); p.classList.remove('on'); lightNode(b, warn); resolve(); }
+    };
+    requestAnimationFrame(step);
+  });
+}
+function feed(at, src, text, warn, replay) {
+  const list = $('#map-feed');
+  for (const e of list.querySelectorAll('.empty')) e.remove();
+  list.prepend(h('li', { class: warn ? 'warn' : '' },
+    h('time', { datetime: at }, new Date(at).toLocaleTimeString('en-GB')),
+    h('span', { class: 'map-feed-src' }, replay ? `${src}, replay` : src),
+    h('span', {}, text)));
+  while (list.children.length > 40) list.lastChild.remove();
+}
+// one real event: which arrows it travels, which box it lights, which count it changes
+async function mapPlay(item, ms, count) {
+  const replay = !count;
+  if (item.step) {
+    const s = item.step;
+    const done = s.state === 'done';
+    if (s.id === 'update') {
+      if (s.state === 'start') { lightNode('update'); mstat('update', `${s.package} ${s.to}`); feed(s.at, 'Check', `Checking ${s.package} ${s.from} to ${s.to}`, false, replay); }
+      else { lightNode('update', true); feed(s.at, 'Check', `Check of ${s.package} ${s.to} stopped`, true, replay); }
+      return;
+    }
+    if (s.id === 'fetch') { if (!done) await hop('update', 'fetch', ms); else { mstat('fetch', `done in ${(s.ms / 1000).toFixed(1)} s`); feed(s.at, 'Download', s.text, false, replay); } return; }
+    if (s.id === 'history') { if (!done) lightNode('history'); else { mstat('history', `done in ${(s.ms / 1000).toFixed(1)} s`); feed(s.at, 'Project history', s.text, false, replay); } return; }
+    if (s.id === 'trace') {
+      if (!done) { await Promise.all([hop('fetch', 'trace', ms), hop('history', 'trace', ms)]); return; }
+      const m = /Found (\d+) new/.exec(s.text || '');
+      mstat('trace', m ? `${m[1]} new abilities` : 'nothing new'); feed(s.at, 'TRACE', s.text, false, replay); return;
+    }
+    if (s.id === 'judge') { if (!done) { await Promise.all([hop('trace', 'judge', ms), hop('rules', 'judge', ms)]); return; } feed(s.at, 'JUDGE', s.text, false, replay); return; }
+    if (s.id === 'decision') {
+      const held = s.verdict !== 'allow';
+      if (count) { MS.decisions += 1; if (held) MS.held += 1; else MS.allowed += 1; mapStats(); }
+      await hop('judge', 'decision', ms, held);
+      feed(s.at, 'Decision', `${s.package} ${s.to}: ${held ? `held${s.pin ? `, stays on ${s.pin}` : ''}` : 'allowed'}`, held, replay);
+    }
+    return;
+  }
+  const e = item.entry;
+  const [, src, text] = describe(e);
+  const bump = (k) => { if (count) MS[k] += 1; };
+  const toLog = async (from) => { if (count) MS.count += 1; mapStats(); if (from) await hop(from, 'log', ms); else lightNode('log'); };
+  let warn = false;
+  switch (e.type) {
+    case 'judge.decision': warn = e.verdict !== 'allow'; bump('decisions'); bump(warn ? 'held' : 'allowed'); mapStats(); await hop('judge', 'decision', ms, warn); feed(e.at, src, text, warn, replay); await toLog('decision'); return;
+    case 'run.loaded': bump('loaded'); lightNode('code'); break;
+    case 'runtime.start': lightNode('guard'); break;
+    case 'runtime.deny': warn = true; bump('denied'); mapStats(); feed(e.at, src, text, warn, replay); await hop('code', 'guard', ms); await hop('guard', 'stopped', ms, true); await toLog('stopped'); return;
+    case 'runtime.report': bump('noted'); mapStats(); feed(e.at, src, text, false, replay); await hop('code', 'guard', ms); await toLog(null); return;
+    case 'broker.ticket.issued': bump('issued'); mapStats(); feed(e.at, src, text, false, replay); await hop('guard', 'keysafe', ms); await toLog('keysafe'); return;
+    case 'broker.ticket.denied': warn = true; bump('refused'); mapStats(); feed(e.at, src, text, warn, replay); await hop('guard', 'keysafe', ms, true); await toLog('keysafe'); return;
+    case 'machine.enrolled': bump('enrolled'); lightNode('bait'); break;
+    case 'tripwire.fired': warn = true; bump('fired'); mapStats(); feed(e.at, src, text, warn, replay); await hop('bait', 'alarm', ms, true); await toLog(null); return;
+    case 'machine.isolated': warn = true; bump('isolated'); mapStats(); feed(e.at, src, text, warn, replay); await hop('alarm', 'cutoff', ms, true); await toLog('cutoff'); return;
+    default: if (String(e.type).startsWith('broker.')) { warn = e.type.endsWith('denied'); lightNode('keysafe', warn); }
+  }
+  feed(e.at, src, text, warn, replay);
+  await toLog(null);
+  await new Promise((r) => setTimeout(r, ms / 3));
+}
+const mapQ = [];
+let mapBusy = false, mapTimer = null, mapCursor = null, mapGen = 0;
+function mapEnqueue(items) { mapQ.push(...items); if (!mapBusy) mapDrain(); }
+async function mapDrain() {
+  mapBusy = true;
+  const gen = mapGen;
+  while (mapQ.length && gen === mapGen) {
+    const { item, count } = mapQ.shift();
+    await mapPlay(item, mapQ.length > 20 ? 160 : 460, count);
+  }
+  mapBusy = false;
+}
+async function mapPoll() {
+  try {
+    const q = mapCursor ? `?ledger=${mapCursor.ledger}&step=${mapCursor.step}` : '';
+    const r = await api(`/api/live${q}`);
+    if (r.totals) mapTotals(r);
+    const items = [
+      ...r.steps.map((x) => ({ at: x.at, item: { step: x } })),
+      ...r.entries.map((x) => ({ at: x.at, item: { entry: x } })),
+    ].sort((a, b) => a.at.localeCompare(b.at));
+    mapEnqueue(items.map((x) => ({ item: x.item, count: true })));
+    mapCursor = { ledger: r.ledger, step: r.step };
+    $('#map-status').textContent = `Watching this computer. Last looked ${new Date().toLocaleTimeString('en-GB')}; ${MS.count} log entries so far.`;
+  } catch (err) {
+    $('#map-status').textContent = err.message;
+  }
+}
+const REPLAYABLE = new Set(['judge.decision', 'runtime.deny', 'broker.ticket.issued', 'broker.ticket.denied', 'machine.enrolled', 'tripwire.fired', 'machine.isolated', 'broker.publish', 'broker.publish.denied']);
+async function mapReplay() {
+  const a = await api('/api/activity?limit=600');
+  // newest first; at most two of the same kind of event from the same package or machine, so the replay tells the whole story
+  const seenKind = new Map(), events = [];
+  for (const e of a.entries) {
+    if (!REPLAYABLE.has(e.type)) continue;
+    const key = `${e.type}|${e.culprit || e.machine || e.package || ''}`;
+    seenKind.set(key, (seenKind.get(key) || 0) + 1);
+    if (seenKind.get(key) <= 2) events.push(e);
+    if (events.length >= 36) break;
+  }
+  events.reverse();
+  if (!events.length) { $('#map-replay-note').textContent = 'Nothing in the log yet. Run the demo first.'; return; }
+  mapGen += 1; mapQ.length = 0;
+  await new Promise((r) => setTimeout(r, 50));
+  const items = [];
+  if (STATIC) {
+    const s = await site();
+    const keyv = s.checks.find((c) => c.package === '@wt/keyv');
+    if (keyv) {
+      items.push({ step: { id: 'update', state: 'start', package: keyv.package, from: keyv.from, to: keyv.to, at: s.built_at } });
+      for (const st of recordedStages(keyv)) {
+        items.push({ step: { id: st.id, state: 'start', at: s.built_at } });
+        items.push({ step: { id: st.id, state: 'done', text: st.text, ms: st.ms || 0, at: s.built_at } });
+      }
+      items.push({ step: { id: 'decision', state: 'done', package: keyv.package, to: keyv.to, verdict: keyv.decision.verdict, pin: keyv.decision.pin, at: s.built_at } });
+    }
+  }
+  for (const e of events) items.push({ entry: e });
+  $('#map-replay-note').textContent = `Replaying ${plural(events.length, 'recorded event', 'recorded events')} from ${fmtDate(events[0].at)} in their real order, sped up.`;
+  mapEnqueue(items.map((item) => ({ item, count: false })));
+}
+$('#map-replay').addEventListener('click', () => { mapReplay().catch((err) => { $('#map-replay-note').textContent = err.message; }); });
+async function loadMap() {
+  if (!mapEls.nodes) drawMap();
+  mapGen += 1; mapQ.length = 0; mapCursor = null;
+  $('#map-feed').replaceChildren();
+  if (STATIC) {
+    const a = (await site()).activity, totals = {};
+    for (const e of a.entries) totals[e.type] = (totals[e.type] || 0) + 1;
+    const dec = a.entries.filter((e) => e.type === 'judge.decision');
+    mapTotals({ totals, count: a.count, ok: a.ok, held: dec.filter((e) => e.verdict !== 'allow').length, allowed: dec.filter((e) => e.verdict === 'allow').length });
+    mstat('update', 'recorded run');
+    $('#map-status').textContent = `Recorded by GitHub Actions on ${fmtDate((await site()).built_at)}. On the team's laptop this map follows the system live.`;
+    $('#map-replay').textContent = 'Replay the recorded run';
+    $('#map-feed').append(h('li', { class: 'empty' }, 'Press "Replay the recorded run" to watch it.'));
+    return;
+  }
+  mstat('update', 'waiting for a check');
+  $('#map-feed').append(h('li', { class: 'empty' }, 'Waiting. Check an update, run the demo, or press "Replay the last run".'));
+  await mapPoll();
+  mapTimer = setInterval(mapPoll, 1000);
+}
+
 // ---- views ----
-const VIEWS = ['home', 'check', 'testbed', 'activity', 'levels'];
+const VIEWS = ['home', 'map', 'check', 'testbed', 'activity', 'levels'];
 let refresh = null;
 function route() {
   const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
@@ -636,8 +906,10 @@ function route() {
     if (a.dataset.view === v) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  document.title = `${{ home: 'No warrant, no install', check: 'Check an update', testbed: 'Test attacks', activity: 'Activity log', levels: 'How it works' }[v]}: WARRANT`;
+  document.title = `${{ home: 'No warrant, no install', map: 'Live map', check: 'Check an update', testbed: 'Test attacks', activity: 'Activity log', levels: 'How it works' }[v]}: WARRANT`;
   clearInterval(refresh);
+  clearInterval(mapTimer); mapGen += 1; mapQ.length = 0;
+  if (v === 'map') loadMap().catch((err) => { $('#map-status').textContent = err.message; });
   if (v === 'home') loadHome();
   if (v === 'testbed') loadTestbed(false);
   if (v === 'activity') { loadActivity(); if (!STATIC) refresh = setInterval(loadActivity, 5000); } // live: new denials appear during the demo

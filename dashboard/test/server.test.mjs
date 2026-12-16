@@ -146,3 +146,24 @@ test('test bed and activity views read what the pipeline and the ledger wrote', 
   assert.equal(a.ok, false);
   assert.ok(a.error);
 });
+
+test('the live map feed: totals first, then only new ledger entries and check steps', async () => {
+  const first = (await req('GET', '/api/live')).json;
+  assert.ok(first.totals && Number.isInteger(first.ledger) && Number.isInteger(first.step), 'first look gives totals and cursors');
+  assert.deepEqual(first.entries, [], 'nothing is replayed on the first look');
+
+  ledger.append({ type: 'machine.isolated', machine: 'm-live', reason: 'decoy npm used at registry' }, process.env.WARRANT_LEDGER);
+  const next = (await req('GET', `/api/live?ledger=${first.ledger}&step=${first.step}`)).json;
+  assert.deepEqual(next.entries.map((e) => `${e.type}:${e.machine}`), ['machine.isolated:m-live']);
+  assert.equal(next.ledger, first.ledger + 1);
+
+  await post('/api/check', { package: 'demo-pkg', from: '1.0.0', to: '1.1.0', registry: 'testbed' });
+  const steps = (await req('GET', `/api/live?ledger=${next.ledger}&step=${first.step}`)).json.steps;
+  const seen = steps.map((x) => `${x.id}:${x.state}`);
+  assert.deepEqual(seen, ['update:start', 'fetch:start', 'fetch:done', 'history:start', 'history:done', 'trace:start', 'trace:done', 'judge:start', 'judge:done', 'decision:done']);
+  assert.equal(steps[steps.length - 1].verdict, 'hold');
+  assert.ok(steps.every((x) => x.package === 'demo-pkg'));
+
+  const reset = (await req('GET', '/api/live?ledger=999999&step=0')).json;
+  assert.ok(reset.totals, 'a cursor past the end (ledger reset) gets totals again');
+});

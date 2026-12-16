@@ -26,6 +26,7 @@
       </a>
       <nav class="nav" aria-label="Main">
         <a href="#home" data-view="home">Home</a>
+        <a href="#map" data-view="map">Live map</a>
         <a href="#check" data-view="check">Check an update</a>
         <a href="#testbed" data-view="testbed">Test attacks</a>
         <a href="#activity" data-view="activity">Activity log</a>
@@ -83,6 +84,30 @@
           <li><h3>After a leak</h3><p><b>SHIELD.</b> Real passwords and keys stay in a locked safe that hands out single-use keys. Fake bait keys sit where malware looks; using one sounds the alarm and cuts the machine off.</p></li>
         </ol>
       </section>
+    </section>
+
+    <!-- Live map -->
+    <section id="view-map" class="view" aria-labelledby="h-map" hidden>
+      <div class="page-head">
+        <div class="wrap">
+          <h1 id="h-map">Live map</h1>
+          <p class="lede">Every part of WARRANT and how they connect. A box lights up the moment that part really acts: a step of a check on this computer, or a new entry in the activity log. Nothing here moves on its own.</p>
+          <p class="head-meta" id="map-status"></p>
+        </div>
+      </div>
+      <div class="wrap">
+        <div class="map-tools">
+          <button class="button button-secondary" id="map-replay" type="button">Replay the last run</button>
+          <span class="meta" id="map-replay-note"></span>
+        </div>
+        <div class="map-grid">
+          <div class="map-canvas sheet" id="map-canvas"></div>
+          <aside class="map-feed sheet" aria-labelledby="h-feed">
+            <h2 id="h-feed">Happening now</h2>
+            <ol class="map-feed-list" id="map-feed"></ol>
+          </aside>
+        </div>
+      </div>
     </section>
 
     <!-- Check an update -->
