@@ -20,10 +20,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createRequire } from 'node:module';
-import { http, ACCOUNTS } from '../testbed/lib/testbed.mjs';
-
-const { readTgz } = createRequire(import.meta.url)('../shield/lib/tar.js');
+import { ACCOUNTS } from '../testbed/lib/testbed.mjs';
+import { versionManifest, fetchTarball, unpackTgz } from './registry.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PK = (p) => path.join(ROOT, 'testbed', 'packages', p);
@@ -72,23 +70,12 @@ function snapshot(dir, label) {
   return dst;
 }
 
-// A published tarball from the test bed registry, unpacked (package/ prefix removed).
+// A published tarball from the test bed registry, integrity checked and unpacked.
 async function publishedTarball(name, version, label) {
-  const doc = await http('GET', `${REGISTRY}/${name.replace('/', '%2f')}`);
-  const url = doc.status === 200 && doc.data && doc.data.versions && doc.data.versions[version] && doc.data.versions[version].dist && doc.data.versions[version].dist.tarball;
-  if (!url) throw new Error(`${name}@${version} is not in the test bed registry (status ${doc.status}); run the seed`);
-  const u = new URL(url), r = new URL(REGISTRY);
-  u.protocol = r.protocol; u.host = r.host; // tarball URLs carry the registry's public address
-  const tgz = await http('GET', u.href, { raw: true });
-  if (tgz.status !== 200) throw new Error(`${name}@${version}: tarball download failed (${tgz.status})`);
+  const manifest = await versionManifest(REGISTRY, name, version);
+  if (!manifest) throw new Error(`${name}@${version} is not in the test bed registry; run the seed`);
   const dst = path.join(OUT, 'published', label);
-  fs.rmSync(dst, { recursive: true, force: true });
-  for (const [entry, data] of readTgz(tgz.buffer)) {
-    const rel = entry.replace(/^[^/]+\//, '');
-    if (!rel || path.isAbsolute(rel) || rel.split(/[\\/]/).includes('..')) continue; // stay inside dst
-    fs.mkdirSync(path.dirname(path.join(dst, rel)), { recursive: true });
-    fs.writeFileSync(path.join(dst, rel), data);
-  }
+  unpackTgz((await fetchTarball(REGISTRY, manifest)).buffer, dst);
   return dst;
 }
 

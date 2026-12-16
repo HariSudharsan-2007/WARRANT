@@ -190,7 +190,19 @@ const toApprover = (a: any): Approver | null =>
 export class PullRequests {
   private cache = new Map<string, Promise<PRInfo | null>>();
   private perms = new Map<string, Promise<boolean>>();
+  /** Forge calls that failed (rate limit, auth, network): a missing PR then means "unknown", not "none". */
+  readonly warnings: string[] = [];
   constructor(private host?: GitHostConfig) {}
+
+  private async get(url: string, provider: string) {
+    const r = await getJson(url, this.host?.token, provider);
+    if (!r.ok && r.status !== 404) {
+      const why = r.status === 0 ? "unreachable" : r.status === 403 || r.status === 429 ? `HTTP ${r.status} (rate limit or access; set ${provider === "github" ? "GITHUB_TOKEN" : "GITEA_TOKEN"})` : `HTTP ${r.status}`;
+      const w = `${provider} API ${why}: ${url.replace(/\?.*$/, "")}`;
+      if (!this.warnings.includes(w)) this.warnings.push(w);
+    }
+    return r;
+  }
 
   find(commit: string): Promise<PRInfo | null> {
     if (!this.cache.has(commit)) this.cache.set(commit, this.lookup(commit));
@@ -216,10 +228,10 @@ export class PullRequests {
     const repoApi = `${(h.baseUrl ?? (h.provider === "github" ? "https://api.github.com" : "")).replace(/\/$/, "")}/repos/${h.owner}/${h.repo}`;
 
     if (h.provider === "github") {
-      const prs = await getJson(`${repoApi}/commits/${commit}/pulls`, h.token, h.provider);
+      const prs = await this.get(`${repoApi}/commits/${commit}/pulls`, h.provider);
       const pr = Array.isArray(prs.data) ? prs.data.find((p: any) => p.merged_at) : null;
       if (!pr) return null;
-      const reviews = await getJson(`${repoApi}/pulls/${pr.number}/reviews?per_page=100`, h.token, h.provider);
+      const reviews = await this.get(`${repoApi}/pulls/${pr.number}/reviews?per_page=100`, h.provider);
       const approvers = new Map<string, Approver>();
       for (const r of Array.isArray(reviews.data) ? reviews.data : []) {
         if (r.state !== "APPROVED" || !r.user?.login) continue;
@@ -233,19 +245,19 @@ export class PullRequests {
       // The commit a line blames to is usually a branch commit, not the merge commit,
       // so ask for the PR that contains it, then fall back to scanning merged PRs.
       let pr: any = null;
-      const direct = await getJson(`${repoApi}/commits/${commit}/pull`, h.token, h.provider);
+      const direct = await this.get(`${repoApi}/commits/${commit}/pull`, h.provider);
       if (direct.ok && direct.data?.number && direct.data.merged) pr = direct.data;
       if (!pr) {
-        const list = await getJson(`${repoApi}/pulls?state=closed&limit=50`, h.token, h.provider);
+        const list = await this.get(`${repoApi}/pulls?state=closed&limit=50`, h.provider);
         for (const p of Array.isArray(list.data) ? list.data : []) {
           if (!p.merged) continue;
           if (match(p.merge_commit_sha)) { pr = p; break; }
-          const commits = await getJson(`${repoApi}/pulls/${p.number}/commits?limit=100`, h.token, h.provider);
+          const commits = await this.get(`${repoApi}/pulls/${p.number}/commits?limit=100`, h.provider);
           if (Array.isArray(commits.data) && commits.data.some((c: any) => match(c.sha))) { pr = p; break; }
         }
       }
       if (!pr) return null;
-      const reviews = await getJson(`${repoApi}/pulls/${pr.number}/reviews`, h.token, h.provider);
+      const reviews = await this.get(`${repoApi}/pulls/${pr.number}/reviews`, h.provider);
       const approvers: Approver[] = [];
       for (const r of Array.isArray(reviews.data) ? reviews.data : []) {
         if (r.state !== "APPROVED" || r.dismissed || !r.user?.login) continue;
@@ -263,7 +275,7 @@ export class PullRequests {
     if (!this.perms.has(key)) {
       this.perms.set(key, (async () => {
         if (this.host?.owner === login) return true;
-        const r = await getJson(`${repoApi}/collaborators/${encodeURIComponent(login)}/permission`, this.host?.token, "gitea");
+        const r = await this.get(`${repoApi}/collaborators/${encodeURIComponent(login)}/permission`, "gitea");
         return ["write", "admin", "owner"].includes(String(r.data?.permission ?? "").toLowerCase());
       })());
     }
@@ -276,6 +288,7 @@ export class PullRequests {
 export interface EvidenceOptions {
   pkgDir: string; // the published package contents
   repoDir?: string; // a clone of the package's source repository
+  repoSubdir?: string; // the package's folder in that repository (monorepos), default its root
   ref?: string; // the release ref in that repository (tag), default HEAD
   mainBranch?: string;
   prs?: PullRequests;
@@ -290,13 +303,15 @@ export async function evaluateCapabilityEvidence(
   const ref = o.ref ?? "HEAD";
   const pkgText = fs.existsSync(path.join(o.pkgDir, cap.file)) ? fs.readFileSync(path.join(o.pkgDir, cap.file), "utf-8").split("\n") : [];
   const repo = o.repoDir && fs.existsSync(path.join(o.repoDir, ".git")) ? repoFor(o.repoDir, o.mainBranch) : null;
-  const repoText = repo ? repo.show(ref, cap.file) : null;
+  const sub = (o.repoSubdir ?? "").replace(/\\/g, "/").replace(/^(\.\/)+|^\/+|\/+$/g, "");
+  const repoFile = sub && sub !== "." ? `${sub}/${cap.file}` : cap.file;
+  const repoText = repo ? repo.show(ref, repoFile) : null;
   const out: LineEvidence[] = [];
 
   for (const line of cap.lines?.length ? cap.lines : [cap.line]) {
     const none: LineEvidence = { line, commit: null, on_main: false, author: null, pusher: null, pr: null, approvers: [], names_target: false };
     const at = repoText !== null ? findLine(repoText, pkgText[line - 1] ?? "", line) : null;
-    const b = at !== null ? repo!.blame(ref, cap.file, at) : null;
+    const b = at !== null ? repo!.blame(ref, repoFile, at) : null;
     if (!b) { out.push(none); continue; } // in no commit of the release: W0
 
     const onMain = repo!.onDefaultBranch(b.commit);

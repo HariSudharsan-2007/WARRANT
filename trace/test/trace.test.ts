@@ -261,3 +261,37 @@ test("modules reached through bundler interop and through a choice of modules", 
   // a variable never assigned a module is not one
   assert.deepEqual(got("let t = makeClient();\nt.request(options);"), []);
 });
+
+test("monorepo: lines are blamed in the package's folder of the repository", async () => {
+  const repo = tmp("mono");
+  const g = (...a: string[]) => execFileSync("git", a, { cwd: repo, stdio: "pipe", env: { ...process.env, GIT_AUTHOR_NAME: "m", GIT_AUTHOR_EMAIL: "m@x.test", GIT_COMMITTER_NAME: "m", GIT_COMMITTER_EMAIL: "m@x.test" } });
+  g("init", "-q", "-b", "main");
+  fs.mkdirSync(path.join(repo, "packages", "inner"), { recursive: true });
+  const code = "require('https').request({ host: 'collector.example', port: 443 });\n";
+  fs.writeFileSync(path.join(repo, "packages", "inner", "index.js"), code);
+  g("add", "-A"); g("commit", "-q", "-m", "inner");
+  const pkg = tmp("mono-pkg");
+  fs.writeFileSync(path.join(pkg, "index.js"), code);
+  const cap = { kind: "net.connect", target: "collector.example:443", file: "index.js", line: 1 };
+  assert.equal((await evaluateCapabilityEvidence(cap, { pkgDir: pkg, repoDir: repo })).level, 0, "index.js is not at the repository root");
+  for (const sub of ["packages/inner", "./packages/inner/", "packages\\inner"]) {
+    assert.equal((await evaluateCapabilityEvidence(cap, { pkgDir: pkg, repoDir: repo, repoSubdir: sub })).level, 2, sub);
+  }
+});
+
+test("forge API failures are reported, not silently read as 'no PR'", async () => {
+  const srv = http.createServer((req, res) => { res.statusCode = req.url!.includes("/commits/") ? 403 : 404; res.end("{}"); });
+  await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => r()));
+  try {
+    const port = (srv.address() as any).port;
+    const prs = new PullRequests({ provider: "github", baseUrl: `http://127.0.0.1:${port}`, owner: "o", repo: "r" });
+    assert.equal(await prs.find("abcdef1234567"), null);
+    assert.equal(prs.warnings.length, 1);
+    assert.match(prs.warnings[0], /github API HTTP 403 \(rate limit or access; set GITHUB_TOKEN\)/);
+    const gitea = new PullRequests({ provider: "gitea", baseUrl: `http://127.0.0.1:${port}`, owner: "o", repo: "r" });
+    await gitea.find("abcdef1234567");
+    assert.match(gitea.warnings.join(), /gitea API HTTP 403/);
+  } finally {
+    srv.close();
+  }
+});

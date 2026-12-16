@@ -18,10 +18,12 @@ export async function runTrace(params: {
   oldDir: string;
   newDir: string;
   repoDir?: string;
+  repoSubdir?: string; // the package's folder inside repoDir (monorepos)
   ref?: string; // release ref in repoDir (e.g. v1.3.0); default HEAD
   mainBranch?: string;
   approvedScopePath?: string;
   hostConfig?: GitHostConfig;
+  onWarning?: (message: string) => void; // e.g. a forge API that rate-limited the review lookups
 }): Promise<TraceOutput> {
   const oldCaps = extractCapabilities(params.oldDir);
   const newCaps = extractCapabilities(params.newDir);
@@ -30,9 +32,13 @@ export async function runTrace(params: {
   const prs = new PullRequests(params.hostConfig);
   let changelog: string | undefined;
   if (params.repoDir && fs.existsSync(path.join(params.repoDir, ".git"))) {
-    try {
-      changelog = execFileSync("git", ["show", `${params.ref ?? "HEAD"}:CHANGELOG.md`], { cwd: params.repoDir, encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"] });
-    } catch { /* no changelog */ }
+    const sub = (params.repoSubdir ?? "").replace(/\\/g, "/").replace(/^(\.\/)+|^\/+|\/+$/g, "");
+    for (const file of sub && sub !== "." ? [`${sub}/CHANGELOG.md`, "CHANGELOG.md"] : ["CHANGELOG.md"]) {
+      try {
+        changelog = execFileSync("git", ["show", `${params.ref ?? "HEAD"}:${file}`], { cwd: params.repoDir, encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"] });
+        break;
+      } catch { /* no changelog here */ }
+    }
   }
 
   const capabilities: Capability[] = [];
@@ -40,7 +46,7 @@ export async function runTrace(params: {
     // Every capability is traced, new or not: JUDGE needs evidence for routine
     // (in-scope) capabilities too, and recomputes every level from these lines.
     const evidence = await evaluateCapabilityEvidence(cap, {
-      pkgDir: params.newDir, repoDir: params.repoDir, ref: params.ref, mainBranch: params.mainBranch, prs, changelog,
+      pkgDir: params.newDir, repoDir: params.repoDir, repoSubdir: params.repoSubdir, ref: params.ref, mainBranch: params.mainBranch, prs, changelog,
     });
     capabilities.push({
       id: cap.id,
@@ -55,6 +61,7 @@ export async function runTrace(params: {
     });
   }
 
+  for (const w of prs.warnings) params.onWarning?.(w);
   return { package: params.pkgName, from: params.fromVersion, to: params.toVersion, capabilities };
 }
 
@@ -77,7 +84,7 @@ function hostFromArgs(): GitHostConfig | undefined {
 
 // CLI:
 //   tsx trace/index.ts --pkg stats-client --from 1.2.0 --to 1.3.0 --old ./v1 --new ./v2 \
-//     [--repo ./repo --ref v1.3.0] [--pr-file prs.json | --gitea-url http://localhost:3000/api/v1 --gitea-repo owner/repo
+//     [--repo ./repo --ref v1.3.0 --repo-dir packages/x] [--pr-file prs.json | --gitea-url http://localhost:3000/api/v1 --gitea-repo owner/repo
 //      | --github-repo owner/repo] [--scope approved-scope.yaml] [--out trace.json]
 if (require.main === module) {
   (async () => {
@@ -85,7 +92,7 @@ if (require.main === module) {
     const newDir = getArg("--new");
     if (!oldDir || !newDir) {
       console.error(
-        "usage: tsx trace/index.ts --pkg <name> --from <v1> --to <v2> --old <dir1> --new <dir2> [--repo <gitDir> --ref <tag>] " +
+        "usage: tsx trace/index.ts --pkg <name> --from <v1> --to <v2> --old <dir1> --new <dir2> [--repo <gitDir> --ref <tag> --repo-dir <subdir>] " +
           "[--pr-file <json> | --gitea-url <api> --gitea-repo <owner/repo> | --github-repo <owner/repo>] [--scope <yaml>] [--out trace.json]"
       );
       process.exit(64);
@@ -97,10 +104,12 @@ if (require.main === module) {
       oldDir,
       newDir,
       repoDir: getArg("--repo"),
+      repoSubdir: getArg("--repo-dir"),
       ref: getArg("--ref"),
       mainBranch: getArg("--main"),
       approvedScopePath: getArg("--scope"),
       hostConfig: hostFromArgs(),
+      onWarning: (w) => console.error(`trace: warning: ${w}`),
     });
     const json = JSON.stringify(result, null, 2) + "\n";
     const outPath = getArg("--out");

@@ -16,7 +16,7 @@ demo-lite:       ## no Docker: plain Node test bed without a git forge (see test
 results:         ## tests plus result files -> bench/RESULTS-teammate3.md
 	node bench/results-t3.mjs --tests
 
-test:            ## all tests: runtime gate, ledger, SHIELD; TRACE; JUDGE policy and Node tests (no Docker needed)
+test:            ## all tests: runtime gate, ledger, SHIELD; TRACE; JUDGE policy and Node tests; check-update (no Docker needed)
 	npm test
 
 pipeline:        ## TRACE -> JUDGE over the test bed scenarios, each checked against its expected verdict

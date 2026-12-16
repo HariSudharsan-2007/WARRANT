@@ -22,6 +22,8 @@ jobs:
         run: npm run test:t2
       - name: TRACE -> JUDGE over the test bed scenarios
         run: npm run pipeline
+      - name: check-update (one package update, end to end, offline)
+        run: npm run test:pipeline
       - name: Headline demo (W2 held, W3 allowed)
         run: |
           set +e

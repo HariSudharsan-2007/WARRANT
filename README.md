@@ -60,10 +60,30 @@ node demo/run-demo.mjs --gitea-evidence   # same, with TRACE reading the publish
 
 `make setup`, `make test` and the other `make` targets wrap the same npm scripts; on Windows without `make`, use
 `npm run <script>`. `npm run preflight` checks that a laptop can run the demo (Node, OPA, packages, ports, Docker).
-Everything runs against a local test bed on 127.0.0.1: nothing is published to or fetched from the public registry
-(apart from `npm run bench:trace`, which downloads public tarballs to read them, and never installs or runs them).
+The demo runs against a local test bed on 127.0.0.1: nothing is published to or fetched from the public registry.
+`npm run bench:trace` and `check-update` on a public package download tarballs (and clone the source) to read
+them; they never install or run them.
 
-### On one update
+### Any update, one command
+
+```bash
+# a test bed package: registry, Gitea repository, release tag and reviews are found on their own
+npm run check-update -- @wt/keyv 5.6.0 6.0.0
+# a public npm package: tarballs from registry.npmjs.org (integrity checked), source cloned from its "repository",
+# release = the commit npm recorded at publish (gitHead) or the version's tag, reviews from the GitHub API
+npm run check-update -- dotenv 16.4.5 16.4.7 --approve-old
+# local folders: is what will be published in a commit, on main, reviewed?
+npm run check-update -- my-pkg 1.0.0 1.1.0 --old ./v1.0.0 --new ./my-pkg --repo ./my-pkg --ref HEAD
+```
+
+It prints every new capability with its file, line, level and why (in no commit, not on the default branch, no
+reviewed PR, or who approved), then JUDGE's verdict. Exit 0 allow, 2 hold, 1 error. `<from>` can be `none` for a
+new dependency. A package the approved scope does not list is judged on everything it does; `--approve-old`
+approves what `<from>` already does, so only the change is judged. Monorepos: `repository.directory` or `--dir`.
+`GITHUB_TOKEN` raises GitHub's limit of 60 API requests an hour; tokens are never printed or written to disk.
+`npm run check-update -- --help` lists the options.
+
+### Step by step
 
 ```bash
 # TRACE: capabilities in v2 that v1 did not have, with git evidence for every line behind them
@@ -114,6 +134,8 @@ provenance): only the review evidence differs, and only the reviewed one is allo
 
 Full tables, with how each number was measured: [`bench/RESULTS.md`](bench/RESULTS.md).
 
+- **Any update:** `check-update` gives the same verdicts as the pipeline for the test bed updates (about 2 s each,
+  no options), and checks dotenv 16.4.5 → 16.4.7 from the public registry, clone included, in 12 s.
 - **Test bed:** TRACE → JUDGE gets all 7 scenarios right: the W2 stats-client is held, the W3 one (same code,
   same signing key) is allowed, and the keyv-, indexed-btree-, TanStack-, Red Hat- and worm-style updates are held.
 - **Real packages:** 151 consecutive updates of 50 popular npm packages: none adds a new capability, so none would
@@ -130,7 +152,10 @@ Full tables, with how each number was measured: [`bench/RESULTS.md`](bench/RESUL
 - TRACE is static: it reads JavaScript (not native addons, WebAssembly or minified code it cannot follow),
   and a target built at run time shows as `dynamic`. The runtime gate is the second line for what TRACE cannot see.
 - Evidence depends on the forge: W3 needs the PR, its reviews and the reviewer's access level from Gitea or
-  GitHub. Without a forge (lite test bed) the reviewed merge is described by a PR record file.
+  GitHub (GitLab and others: W2 at most). Without a forge (lite test bed) the reviewed merge is described by a PR
+  record file.
+- A package that publishes build output (`dist/` not in git) gets W0 for those lines: the published code is in no
+  commit. That is the rule, but such packages need build provenance to do better, which WARRANT does not read yet.
 - In-process enforcement in Node is weak isolation: native addons and code that runs before the preload are not
   covered, and non-Node child processes are gated only when they start. On a WARRANT machine the real
   credentials are not on disk; the broker and decoys cover a package that gets past the gate.

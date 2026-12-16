@@ -96,4 +96,16 @@ TRACE → JUDGE for all 7 updates takes 7–25 s of that (Windows; about 1 s on 
 runs the headline shows both 1.3.0 tarballs verifying against the same local cosign key, and W3 merged via PR #1,
 approved by `reviewer`.
 
-Tests on 16 Dec 2026: Teammate 3 suites 51 of 51, TRACE 13 of 13, JUDGE 20 of 20 Rego and 15 of 15 Node.
+`npm run check-update -- <package> <from> <to>` (one update, any source), 16 Dec 2026, Docker test bed up:
+
+| Update | Found on its own | Verdict | Time |
+|---|---|---|---|
+| @w3/stats-client 1.2.0 → 1.3.0 | test bed registry, Gitea repo, tag v1.3.0, PR #1 approved by `reviewer` | allow (W3) | 2.4 s |
+| @w2/stats-client, @wt/keyv, indexed-btree | same, commit on main, no reviewed PR | hold (W2) | about 2 s each |
+| @wt/rh-utils 2.0.0 → 2.1.0 | commit not on the default branch | hold (W1) | about 2 s |
+| @wt/router-core 1.0.0 → 1.0.1 | lines in no commit at v1.0.1 | hold (W0) | about 2 s |
+| dotenv 16.4.5 → 16.4.7 (public npm) | GitHub repo, release = gitHead a338d68, PRs #730, #754, #784, #805 (no independent approval) | 0 new capabilities; hold without `--approve-old` (dotenv is not in the approved scope), allow with it | 12 s, clone included |
+
+Same verdicts and levels as the pipeline, with no options given.
+
+Tests on 16 Dec 2026: Teammate 3 suites 51 of 51, TRACE 15 of 15, JUDGE 20 of 20 Rego and 15 of 15 Node, check-update 7 of 7.
