@@ -65,8 +65,9 @@ input:focus-visible, select:focus-visible { box-shadow: inset 0 0 0 2px var(--in
 .skip:focus { left: 0; }
 
 /* recorded-results banner (public site) */
-.recorded { background: var(--hold-bg); border-bottom: 1px solid var(--hold-line); font-size: .9375rem; padding: .6rem 0; }
-.recorded a { margin-left: .5rem; }
+.recorded { background: var(--navy); color: var(--head-text); font-size: .8125rem; padding: .4rem 0; }
+.recorded-row { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.recorded a { color: #fff; }
 
 /* masthead: a letterhead */
 .masthead { background: var(--sheet); color: var(--ink); border-bottom: 3px double var(--ink); }

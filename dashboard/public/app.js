@@ -528,7 +528,7 @@ function route() {
     if (a.dataset.view === v) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  document.title = `${{ home: 'No warrant, no install', check: 'Check an update', testbed: 'Test bed scenarios', activity: 'Activity', levels: 'How levels work' }[v]}: WARRANT`;
+  document.title = `${{ home: 'No warrant, no install', check: 'Check an update', testbed: 'Test bed scenarios', activity: 'Activity', levels: 'How it works' }[v]}: WARRANT`;
   clearInterval(refresh);
   if (v === 'home') loadHome();
   if (v === 'testbed') loadTestbed(false);
