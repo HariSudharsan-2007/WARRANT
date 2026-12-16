@@ -127,14 +127,51 @@ function matchPath(pattern, label) {
   return globToRegExp(pattern).test(label);
 }
 
-function match(kind, pattern, target, strict = false) {
+// Targets in decision.json and approved-scope.yaml come from TRACE, which
+// writes them as they appear in the source: a URL ("https://h:8443/x"), an
+// environment read ("process.env.NPM_TOKEN"), a whole command line
+// ("curl http://h/sh | sh") or a relative path (".claude/settings.json").
+// Bring them to the runtime's target shapes. A pattern that cannot be read
+// is returned unchanged, so it matches nothing (fail closed for allow rules).
+// strict is true for deny rules: a relative path then matches under any
+// directory (wider deny), and only under the project for allow rules.
+const IS_ABS = /^(?:[A-Za-z]:[\\/]|[\\/]|~[\\/]|\.{1,2}[\\/]|\*|env:)/;
+function normPattern(kind, pattern, strict = false) {
+  const p = String(pattern).trim();
   switch (kind) {
-    case 'net.connect': return matchNet(pattern, target, strict);
-    case 'proc.spawn': return matchCmd(pattern, target);
+    case 'net.connect': {
+      if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(p)) return p;
+      try {
+        const u = new URL(p);
+        if (!u.hostname || u.hostname.includes('*')) return p; // template host: no wildcard grant
+        return urlTarget(u);
+      } catch { return p; }
+    }
+    case 'proc.spawn': {
+      // A command line names its program first; a path may contain spaces.
+      if (/\s/.test(p) && !/^(?:[A-Za-z]:[\\/]|\/)/.test(p)) return cmdTarget(p, true);
+      return p;
+    }
     case 'fs.read.secret':
-    case 'config.write': return matchPath(pattern, target);
+    case 'config.write': {
+      const env = /^process\.env\.(.+)$/.exec(p);
+      if (env) return `env:${env[1]}`;
+      if (p.includes('/') && !IS_ABS.test(p)) return (strict ? '**/' : './') + p;
+      return p;
+    }
+    default: return p;
+  }
+}
+
+function match(kind, pattern, target, strict = false) {
+  const p = normPattern(kind, pattern, strict);
+  switch (kind) {
+    case 'net.connect': return matchNet(p, target, strict);
+    case 'proc.spawn': return matchCmd(p, target);
+    case 'fs.read.secret':
+    case 'config.write': return matchPath(p, target);
     default: return false;
   }
 }
 
-module.exports = { normHost, splitHostPort, netTarget, urlTarget, matchNet, cmdTarget, matchCmd, pathLabel, matchPath, globToRegExp, match };
+module.exports = { normHost, splitHostPort, netTarget, urlTarget, matchNet, cmdTarget, matchCmd, pathLabel, matchPath, globToRegExp, normPattern, match };

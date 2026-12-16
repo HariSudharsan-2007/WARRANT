@@ -2,7 +2,7 @@
   "package": "@wt/indexed-btree",
   "version": "1.0.1",
   "verdict": "hold",
-  "hold_until": "2026-12-18T10:00Z",
+  "hold_until": "2026-12-18T10:00:00Z",
   "alert": true,
   "allow": [],
   "deny": [
