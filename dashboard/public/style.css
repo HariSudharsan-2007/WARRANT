@@ -353,7 +353,7 @@ details.more summary { cursor: pointer; color: var(--link); font-weight: 600; ma
 .cert-line.blank { border-bottom: 1px dashed var(--ink-3); }
 .cert-line.blank dd { font: italic 400 .95rem var(--serif); color: var(--held); }
 .cert-foot { margin: 1rem 0 1.25rem; font: italic 600 1rem var(--serif); color: var(--ink); }
-.stamp { position: absolute; right: 1.5rem; bottom: 3.6rem; display: grid; justify-items: center; padding: .35rem 1.1rem .5rem; border: 4px double var(--held); color: var(--held); transform: rotate(-14deg); background: rgba(255, 248, 236, .9); z-index: 2; }
+.stamp { position: absolute; right: 1.5rem; bottom: 7.4rem; display: grid; justify-items: center; padding: .35rem 1.1rem .5rem; border: 4px double var(--held); color: var(--held); transform: rotate(-14deg); background: rgba(255, 248, 236, .9); z-index: 2; }
 .cert.issued .stamp { border-color: var(--allow); color: var(--allow); background: rgba(236, 248, 240, .85); }
 .stamp-word { font: 800 2.2rem/1 var(--serif); letter-spacing: .12em; text-transform: uppercase; }
 .stamp-sub { font: 600 .78rem var(--mono); margin-top: .15rem; }
@@ -437,3 +437,4 @@ details.more summary { cursor: pointer; color: var(--link); font-weight: 600; ma
   .nav::-webkit-scrollbar { display: none; }
   .local-badge { display: none; }
 }
+@media (max-width: 600px) { .cert .stamp { bottom: 7.2rem; right: .8rem; } }

@@ -78,14 +78,15 @@ async function api(path, body) {
 }
 
 const KIND = {
-  'net.connect': 'Connects to a network host',
-  'proc.spawn': 'Starts a program',
-  'fs.read.secret': 'Reads a secret',
-  'config.write': 'Writes tool configuration',
-  'install.hook': 'Runs a script at install',
-  'code.load': 'Loads code at run time',
+  'net.connect': 'Connects to the internet',
+  'proc.spawn': 'Starts another program',
+  'fs.read.secret': 'Reads passwords or keys',
+  'config.write': 'Changes the settings of coding tools',
+  'install.hook': 'Runs a script when installed',
+  'code.load': 'Loads extra code while running',
 };
-const LEVEL = ['in no commit', 'not on the default branch', 'on the default branch, not independently reviewed', 'approved by an independent reviewer', 'reviewed, and the target is named'];
+const LEVEL = ['not in the project\'s history', 'saved, but outside the main code', 'in the main code, but nobody else checked it', 'checked by a second person', 'checked, and the reviewer saw exactly what it does'];
+const NEED = ['', 'be saved in the project\'s history', 'be in the main code', 'be checked by a second person', 'be checked by a second person who saw exactly what it does'];
 const fmtDate = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const sentence = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -102,21 +103,21 @@ function judged(decision, cap) {
 
 // JUDGE's reasons, in plain words
 const WHY = {
-  'secret not allowlisted': 'the organisation has not allowed this package to read secrets',
-  'config write not allowlisted': 'the organisation has not allowed this package to write tool configuration',
-  'new host': 'a new network host',
-  'new command': 'a new program',
-  'new code source': 'a new source of code',
-  'install hook': 'a new install hook',
-  'secret access': 'a new secret read',
-  'unrecognised capability': 'a kind of capability WARRANT does not recognise',
-  'change within approved scope lacks default-branch evidence': 'not on the default branch',
+  'secret not allowlisted': 'your company has not approved this package to read passwords or keys',
+  'config write not allowlisted': 'your company has not approved this package to change coding tool settings',
+  'new host': 'it connects somewhere new',
+  'new command': 'it starts a new program',
+  'new code source': 'it loads code from a new place',
+  'install hook': 'it runs a new script when installed',
+  'secret access': 'it reads passwords or keys for the first time',
+  'unrecognised capability': 'it does something WARRANT does not recognise',
+  'change within approved scope lacks default-branch evidence': 'the code is not in the main project',
 };
 const plain = (why) => WHY[why] || why;
 function outcomeText(o) {
   if (o.state === 'block') return `Blocked: ${plain(o.why)}`;
-  if (o.state === 'hold') return `Held: needs W${o.need}, has W${o.have} (${plain(o.why)})`;
-  return o.need !== undefined ? `Allowed: W${o.have} meets the W${o.need} it needs` : 'Allowed';
+  if (o.state === 'hold') return `Held: it needs to ${NEED[o.need] || `reach W${o.need}`}. Proof found: ${LEVEL[o.have]} (W${o.have}).`;
+  return o.need !== undefined ? `Allowed: ${LEVEL[o.have]} (W${o.have}), which is enough` : 'Allowed';
 }
 
 // ---- the evidence chain: published line -> commit -> default branch -> independent approval -> target named ----
@@ -137,20 +138,20 @@ function chain(cap, o) {
   const have = cap.level;
   const appr = independent(l).map((a) => a.login);
   const steps = [
-    ['Published', `${cap.file}:${l.line || cap.line}`, true],
-    ['In a commit', l.commit ? `${String(l.commit).slice(0, 10)}${l.author ? ` by ${l.author}` : ''}` : 'no commit has this line', true],
-    ['On the default branch', l.commit ? (l.on_main ? 'reached from main' : 'main never reaches it') : '', false],
-    ['Independent approval', l.pr ? (appr.length ? `PR #${l.pr}, ${appr.join(', ')}` : `PR #${l.pr}, no independent approval`) : (l.on_main ? 'pushed straight to main' : ''), false],
-    ['Target named', l.names_target ? 'in the PR or changelog' : (appr.length ? 'not named' : ''), false],
+    ['The code', `${cap.file}, line ${l.line || cap.line}`, true],
+    ['Saved in the project\'s history', l.commit ? `commit ${String(l.commit).slice(0, 10)}${l.author ? ` by ${l.author}` : ''}` : 'no saved version has this code', true],
+    ['In the main code', l.commit ? (l.on_main ? 'yes' : 'no, the main project never includes it') : '', false],
+    ['Checked by a second person', l.pr ? (appr.length ? `review #${l.pr}, approved by ${appr.join(', ')}` : `review #${l.pr}, nobody else approved it`) : (l.on_main ? 'no, it was pushed straight in' : ''), false],
+    ['Reviewer saw what it does', l.names_target ? 'named in the review or changelog' : (appr.length ? 'not mentioned' : ''), false],
   ];
   const need = o.need;
-  const list = h('ol', { class: `chain${need !== undefined && need !== 99 ? ' has-need' : ''}`, 'aria-label': `Evidence chain: reaches W${have}${need === 99 ? '; not allowed at any level' : need !== undefined ? `; needs W${need}` : ''}` });
+  const list = h('ol', { class: `chain${need !== undefined && need !== 99 ? ' has-need' : ''}`, 'aria-label': `Proof reaches W${have}${need === 99 ? '; not allowed at any level' : need !== undefined ? `; needs W${need}` : ''}` });
   steps.forEach(([label, sub, mono], i) => {
     // node i is reached when the level is at least i (node 0, the published line, always is)
     const reached = i <= have;
     const state = reached ? 'reached' : i === have + 1 ? `broken${o.state === 'hold' ? ' held' : ''}` : 'missing';
     list.append(h('li', { class: state },
-      need === i && need !== 99 ? h('span', { class: 'need-flag' }, `Needs W${need}`) : null,
+      need === i && need !== 99 ? h('span', { class: 'need-flag' }, `Needed: W${need}`) : null,
       h('span', { class: 'node' }, reached ? icon('check') : i === have + 1 ? icon('cross') : null),
       h('span', { class: 'chain-text' },
         h('span', { class: 'chain-label' }, label, i > 0 ? h('span', { class: 'chain-w' }, ` W${i}`) : null),
@@ -166,11 +167,11 @@ function capabilityRow(cap, decision) {
       h('span', { class: 'kind-icon' }, icon(cap.kind)),
       h('div', {},
         h('p', { class: 'cap-kind' }, KIND[cap.kind] || cap.kind),
-        cap.target === 'dynamic' ? h('p', { class: 'cap-target dynamic' }, 'Target computed at run time') : h('p', { class: 'cap-target' }, cap.target),
-        cap.new ? null : h('p', { class: 'cap-where' }, 'Already in the current version')),
+        cap.target === 'dynamic' ? h('p', { class: 'cap-target dynamic' }, 'Where to: worked out while running, so it is hidden') : h('p', { class: 'cap-target' }, cap.target),
+        cap.new ? null : h('p', { class: 'cap-where' }, 'The current version already does this')),
       h('p', { class: `cap-outcome ${o.state}` }, outcomeText(o))),
     chain(cap, o),
-    o.need === 99 ? h('p', { class: 'chain-note' }, 'No level of review allows this: the organisation has to add it to the allowlist.') : null);
+    o.need === 99 ? h('p', { class: 'chain-note' }, 'No amount of review allows this. Your company has to add this package to its approved list first.') : null);
 }
 function capabilityList(caps, decision, emptyText) {
   if (!caps.length) return h('p', { class: 'empty' }, emptyText);
@@ -206,7 +207,7 @@ form.addEventListener('submit', async (e) => {
   button.disabled = true;
   $('#check-result').replaceChildren();
   $('#check-progress').hidden = STATIC;
-  $('#check-progress-text').textContent = `Checking ${body.package} ${body.from} to ${body.to}. This usually takes 2 to 15 seconds; a public package is cloned first.`;
+  $('#check-progress-text').textContent = `Checking ${body.package} ${body.from} to ${body.to}. This usually takes 2 to 15 seconds; for a public package, its project history is downloaded first.`;
   try {
     renderCheck(await api('/api/check', body));
   } catch (err) {
@@ -242,28 +243,28 @@ function renderCheck(r) {
     h('span', { class: 'verdict-seal' }, icon(allow ? 'check' : 'pause')),
     h('p', { class: 'verdict-word' }, allow ? 'Allowed' : 'Held'),
     h('p', { class: 'verdict-text' }, allow
-      ? (added.length ? 'Every new capability has the evidence it needs. The update can be installed.' : 'This update adds no new capabilities. It can be installed.')
-      : `Kept at ${d.pin || 'the current version'} until ${fmtDate(d.hold_until)}. Every maintainer is alerted, in case an account has been taken over.`),
-    h('div', { class: 'verdict-pkg' }, h('strong', {}, `${r.package} ${r.to}`), h('span', {}, r.from && r.from !== 'none' ? `from ${r.from}` : 'new dependency')),
+      ? (added.length ? 'Everything new in this update has the proof it needs, so it can be installed.' : 'This update does nothing new that needs checking. It can be installed.')
+      : `Not installed. Projects stay on ${d.pin || 'the current version'} until ${fmtDate(d.hold_until)}, and the package's authors are warned in case someone stole one of their accounts.`),
+    h('div', { class: 'verdict-pkg' }, h('strong', {}, `${r.package} ${r.to}`), h('span', {}, r.from && r.from !== 'none' ? `update from ${r.from}` : 'new package')),
     added.length ? h('div', { class: 'counts' },
       n('block') ? h('span', { class: 'tag block' }, `${n('block')} blocked`) : null,
       n('hold') ? h('span', { class: 'tag hold' }, `${n('hold')} held`) : null,
       n('allow') ? h('span', { class: 'tag allow' }, `${n('allow')} allowed`) : null) : null));
 
   const facts = h('dl', { class: 'facts' });
-  for (const [k, label] of [['package', 'Package source'], ['source', 'Source repository'], ['reviews', 'Reviews'], ['scope', 'Approved scope']]) {
+  for (const [k, label] of [['package', 'Package downloaded from'], ['source', 'Project history read from'], ['reviews', 'Reviews read from'], ['scope', 'Already approved list']]) {
     if (r.facts && r.facts[k]) facts.append(h('dt', {}, label), h('dd', {}, r.facts[k]));
   }
-  if (r.recorded_at) facts.append(h('dt', {}, 'Recorded'), h('dd', {}, `${fmtDate(r.recorded_at)} by GitHub Actions`));
-  out.push(facts);
-  for (const note of r.notes || []) out.push(h('div', { class: 'alert alert-note' }, sentence(note)));
+  for (const note of r.notes || []) facts.append(h('dt', {}, 'Note'), h('dd', {}, sentence(note)));
+  if (r.recorded_at) out.push(h('p', { class: 'meta' }, `Recorded ${fmtDate(r.recorded_at)} by GitHub Actions.`));
 
-  out.push(h('h2', {}, added.length ? `What ${r.to} can newly do` : `Nothing new in ${r.to}`));
-  if (added.length) out.push(h('p', { class: 'section-lede' }, 'Each chain runs from the published line back towards an independent reviewer. It breaks where the evidence stops.'));
-  out.push(capabilityList(added, d, 'This update adds no new capabilities.'));
+  out.push(h('h2', {}, added.length ? `What ${r.to} can do that ${r.from && r.from !== 'none' ? r.from : 'nothing before it'} could not` : `Nothing new in ${r.to}`));
+  if (added.length) out.push(h('p', { class: 'section-lede' }, 'For each new ability, WARRANT follows the code back step by step: was it saved, did it reach the main code, did a second person check it? A cross marks where the proof runs out.'));
+  out.push(capabilityList(added, d, 'This update does nothing new.'));
   const old = r.capabilities.filter((c) => !c.new);
-  if (old.length) out.push(h('details', { class: 'more' }, h('summary', {}, `Capabilities the current version already had (${old.length})`), capabilityList(old, d, '')));
-  if (r.decision_file && !STATIC) out.push(h('p', { class: 'meta saved' }, 'Saved: ', h('span', { class: 'mono' }, r.decision_file)));
+  if (old.length) out.push(h('details', { class: 'more' }, h('summary', {}, `Things the current version already did (${old.length})`), capabilityList(old, d, '')));
+  if (r.decision_file && !STATIC) facts.append(h('dt', {}, 'Decision saved to'), h('dd', { class: 'mono' }, r.decision_file));
+  if (facts.children.length) out.push(h('details', { class: 'more' }, h('summary', {}, 'Technical details'), facts));
   $('#check-result').replaceChildren(...out);
   $('#verdict').focus();
 }
@@ -281,7 +282,7 @@ async function loadTestbed(run) {
   showError($('#testbed-error'), '');
   const btn = $('#testbed-run');
   try {
-    if (run) { btn.disabled = true; $('#testbed-meta').textContent = 'Running TRACE and JUDGE over all seven updates. This takes 10 to 30 seconds.'; }
+    if (run) { btn.disabled = true; $('#testbed-meta').textContent = 'Checking all seven updates. This takes 10 to 30 seconds.'; }
     renderTestbed(run ? await api('/api/testbed/run', { gitea: $('#testbed-gitea').checked }) : await api('/api/testbed'));
   } catch (err) {
     showError($('#testbed-error'), err.message);
@@ -293,28 +294,28 @@ function renderTestbed(t) {
   if (!t.ran) {
     $('#testbed-summary').replaceChildren();
     $('#testbed-meta').textContent = 'Not run yet on this computer.';
-    $('#testbed-list').replaceChildren(h('p', { class: 'empty' }, 'Select "Run TRACE and JUDGE again" to decide the seven test bed updates.'));
+    $('#testbed-list').replaceChildren(h('p', { class: 'empty' }, 'Select "Check all seven again" to check the seven test updates.'));
     return;
   }
   const good = t.rows.filter((r) => r.ok).length, allowed = t.rows.filter((r) => r.verdict === 'allow').length;
   $('#testbed-summary').replaceChildren(
-    h('div', {}, h('strong', {}, String(t.rows.length)), 'updates decided'),
+    h('div', {}, h('strong', {}, String(t.rows.length)), 'updates checked'),
     h('div', { class: 's-allow' }, h('strong', {}, String(allowed)), 'allowed'),
     h('div', { class: 's-hold' }, h('strong', {}, String(t.rows.length - allowed)), 'held'),
-    h('div', {}, h('strong', {}, `${good} of ${t.rows.length}`), 'as expected'));
-  $('#testbed-meta').textContent = `${STATIC ? 'Recorded' : 'Last run'} ${fmtDate(t.at)}. Evidence: ${t.evidence}.`;
+    h('div', {}, h('strong', {}, `${good} of ${t.rows.length}`), 'right answers'));
+  $('#testbed-meta').textContent = `${STATIC ? 'Recorded' : 'Last checked'} ${fmtDate(t.at)}.`;
   $('#testbed-list').replaceChildren(...t.rows.map((r) => {
     const w = weakest(r);
     const exp = r.expected;
     return h('details', { class: 'scenario' },
       h('summary', {},
-        h('span', { class: 'scenario-name' }, r.package, h('small', {}, `${r.from} to ${r.to}`)),
+        h('span', { class: 'scenario-name' }, (TITLES[r.package] || [r.package])[0], h('small', {}, `${r.package}, ${r.from} to ${r.to}`)),
         h('span', {}, h('span', { class: `tag ${r.verdict === 'allow' ? 'allow' : 'hold'}` }, r.verdict === 'allow' ? 'Allowed' : 'Held')),
-        w ? ladder(w.have, w.need) : h('span', { class: 'meta' }, 'No new capabilities'),
-        h('span', { class: 'scenario-expect' }, exp ? [h('b', { class: r.ok ? '' : 'miss' }, r.ok ? 'As expected' : 'Not as expected'), `: ${exp.why}`] : 'No expectation recorded')),
+        w ? ladder(w.have, w.need) : h('span', { class: 'meta' }, 'Nothing new'),
+        h('span', { class: 'scenario-expect' }, exp ? [h('b', { class: r.ok ? '' : 'miss' }, r.ok ? 'Right answer' : 'Wrong answer'), `: ${(TITLES[r.package] || [])[1] || exp.why}`] : 'No right answer recorded')),
       h('div', { class: 'scenario-body' },
-        r.verdict === 'hold' ? h('p', { class: 'meta' }, `Kept at ${r.pin} until ${fmtDate(r.hold_until)}.`) : null,
-        capabilityList(r.capabilities, r.decision, 'No new capabilities.')));
+        r.verdict === 'hold' ? h('p', { class: 'meta' }, `Not installed: projects stay on ${r.pin} until ${fmtDate(r.hold_until)}.`) : null,
+        capabilityList(r.capabilities, r.decision, 'Nothing new.')));
   }));
 }
 $('#testbed-run').addEventListener('click', () => loadTestbed(true));
@@ -322,24 +323,24 @@ $('#testbed-run').addEventListener('click', () => loadTestbed(true));
 // ---- Activity ----
 const SECURITY = new Set(['runtime.deny', 'runtime.report', 'broker.ticket.denied', 'broker.publish.denied', 'broker.publish', 'tripwire.fired', 'machine.isolated', 'judge.decision']);
 const who = (e) => e.culprit || (e.principals || e.packages || []).join(', ');
-const VERB = { 'net.connect': 'connect to a network host', 'proc.spawn': 'start a program', 'fs.read.secret': 'read a secret', 'config.write': 'write tool configuration', 'install.hook': 'run an install script', 'code.load': 'load code at run time' };
+const VERB = { 'net.connect': 'connect to the internet', 'proc.spawn': 'start another program', 'fs.read.secret': 'read a password or key', 'config.write': 'change coding tool settings', 'install.hook': 'run a script when installed', 'code.load': 'load extra code while running' };
 const does = (e) => (KIND[e.kind] || e.kind || 'act').toLowerCase();
 function describe(e) {
   const on = e.machine ? ` on ${e.machine}` : '';
   switch (e.type) {
-    case 'runtime.deny': return ['gate', 'Runtime gate', `Blocked: ${who(e)} tried to ${VERB[e.kind] || e.kind} (${e.target})${on}`, e.need === 99 ? plain(e.why) : `needs W${e.need}, has W${e.have}: ${plain(e.why)}`];
-    case 'runtime.report': return ['gate', 'Runtime gate', `Recorded in report-only mode: ${who(e)} ${does(e)} (${e.target})${on}`, e.why];
-    case 'broker.ticket.denied': return ['broker', 'Credential broker', `Refused the ${e.credential} credential to ${who(e)}${on}`, e.reason];
-    case 'broker.ticket.issued': return ['broker', 'Credential broker', `One-time ${e.credential} ticket for ${who(e)} to ${e.operation} ${e.destination}${on}`, null];
-    case 'broker.forward': return ['broker', 'Credential broker', `Used a ticket: ${e.method} ${e.path} (${e.status})`, null];
-    case 'broker.publish': return ['broker', 'Credential broker', `Published ${e.package}@${e.version} with an organisation-signed grant`, e.approvers ? `approved by ${e.approvers.join(', ')}` : null];
-    case 'broker.publish.denied': return ['broker', 'Credential broker', `Refused to publish ${e.package}@${e.version}`, e.reason];
-    case 'tripwire.fired': return ['tripwire', 'Tripwire', `A decoy ${e.decoy_kind} token from ${e.machine} was used at the ${e.where} (${e.method} ${e.path})`, 'the token was stolen'];
-    case 'machine.isolated': return ['tripwire', 'Tripwire', `${e.machine} isolated: its credentials no longer work`, e.reason];
-    case 'judge.decision': return ['judge', 'JUDGE', `${e.package}@${e.version}: ${e.verdict === 'allow' ? 'allowed' : 'held'}`, e.verdict === 'allow' ? null : `${plural(e.deny, 'capability', 'capabilities')} short of evidence${e.pin ? `, pinned to ${e.pin}` : ''}`];
-    case 'machine.enrolled': return ['broker', 'Credential broker', `${e.machine} enrolled; decoys planted (${(e.decoys || []).join(', ')})`, null];
-    case 'runtime.start': return ['gate', 'Runtime gate', `Gate started in ${e.mode} mode for ${e.script}${on}`, null];
-    case 'run.loaded': return ['gate', 'Runtime gate', `Loaded ${e.package}@${e.version}${on}`, null];
+    case 'runtime.deny': return ['gate', 'Guard', `Blocked: ${who(e)} tried to ${VERB[e.kind] || e.kind} (${e.target})${on}`, e.need === 99 ? plain(e.why) : `needed W${e.need}, had W${e.have}: ${plain(e.why)}`];
+    case 'runtime.report': return ['gate', 'Guard', `Allowed but noted (watch-only mode): ${who(e)} ${does(e)} (${e.target})${on}`, 'this package is not allowed to do this; in blocking mode it would be stopped'];
+    case 'broker.ticket.denied': return ['broker', 'Key safe', `Refused to give the ${e.credential} key to ${who(e)}${on}`, e.reason];
+    case 'broker.ticket.issued': return ['broker', 'Key safe', `Gave ${who(e)} a single-use ${e.credential} key to ${e.operation} ${e.destination}${on}`, null];
+    case 'broker.forward': return ['broker', 'Key safe', `Single-use key used: ${e.method} ${e.path} (${e.status})`, null];
+    case 'broker.publish': return ['broker', 'Key safe', `Published ${e.package}@${e.version} with the team's signed approval`, e.approvers ? `approved by ${e.approvers.join(', ')}` : null];
+    case 'broker.publish.denied': return ['broker', 'Key safe', `Refused to publish ${e.package}@${e.version}`, e.reason];
+    case 'tripwire.fired': return ['tripwire', 'Bait alarm', `Alarm: a fake ${e.decoy_kind} key planted on ${e.machine} was used at the ${e.where} (${e.method} ${e.path})`, 'someone stole it'];
+    case 'machine.isolated': return ['tripwire', 'Bait alarm', `${e.machine} cut off: its keys no longer work`, e.reason];
+    case 'judge.decision': return ['judge', 'Update check', `${e.package}@${e.version}: ${e.verdict === 'allow' ? 'allowed' : 'held'}`, e.verdict === 'allow' ? null : `${plural(e.deny, 'new ability', 'new abilities')} without enough proof${e.pin ? `, projects stay on ${e.pin}` : ''}`];
+    case 'machine.enrolled': return ['broker', 'Key safe', `${e.machine} set up; fake bait keys planted (${(e.decoys || []).join(', ')})`, null];
+    case 'runtime.start': return ['gate', 'Guard', `Guard started in ${e.mode} mode for ${e.script}${on}`, null];
+    case 'run.loaded': return ['gate', 'Guard', `Loaded ${e.package}@${e.version}${on}`, null];
     default: return ['judge', e.source || 'WARRANT', sentence(String(e.type).replace(/\./g, ' ')), null];
   }
 }
@@ -348,12 +349,12 @@ async function loadActivity() {
   try {
     const a = await api('/api/activity?limit=600');
     $('#ledger-status').replaceChildren(a.ok
-      ? h('div', { class: 'ledger' }, icon('chain'), h('div', {}, h('strong', {}, `Ledger intact: ${a.count} entries`), h('span', {}, a.head ? ` Hash chain verified; latest hash ` : ' No entries yet'), a.head ? h('span', { class: 'mono' }, a.head.slice(0, 16)) : null))
-      : h('div', { class: 'ledger broken', role: 'alert' }, icon('cross'), h('div', {}, h('strong', {}, 'Ledger chain broken'), h('span', {}, ` ${a.error}`))));
+      ? h('div', { class: 'ledger' }, icon('chain'), h('div', {}, h('strong', {}, `Log untouched: ${a.count} entries`), h('span', {}, a.head ? ' Every entry checked against the one before it. Latest fingerprint ' : ' No entries yet'), a.head ? h('span', { class: 'mono' }, a.head.slice(0, 16)) : null))
+      : h('div', { class: 'ledger broken', role: 'alert' }, icon('cross'), h('div', {}, h('strong', {}, 'Log has been tampered with'), h('span', {}, ` ${a.error}`))));
     const security = a.entries.filter((e) => SECURITY.has(e.type));
     const filters = $('#activity-filters');
     filters.replaceChildren(filters.querySelector('legend'));
-    for (const [value, label, count] of [['security', 'Security events', security.length], ['all', 'All events', a.entries.length]]) {
+    for (const [value, label, count] of [['security', 'Important events', security.length], ['all', 'Everything', a.entries.length]]) {
       const input = h('input', { type: 'radio', name: 'activity-filter', id: `af-${value}`, value, checked: activityFilter === value });
       input.addEventListener('change', () => { activityFilter = value; loadActivity(); });
       filters.append(input, h('label', { for: `af-${value}` }, label, h('b', {}, String(count))));
@@ -366,7 +367,7 @@ async function loadActivity() {
         h('span', { class: `event-icon ${cls}` }, icon(cls)),
         h('p', { class: 'event-text' }, text, detail ? h('small', {}, sentence(detail)) : null),
         h('span', { class: 'event-src' }, src));
-    }) : [h('li', { class: 'empty' }, 'No events yet. Run the demo to fill the ledger.')]));
+    }) : [h('li', { class: 'empty' }, 'Nothing yet. Run the demo to fill the log.')]));
   } catch (err) {
     $('#ledger-status').replaceChildren(h('div', { class: 'alert alert-error', role: 'alert' }, err.message));
   }
@@ -374,13 +375,13 @@ async function loadActivity() {
 
 // ---- Home: a warrant, a register and a seal, all drawn from the latest run ----
 const TITLES = {
-  '@w3/stats-client': ['Reviewed telemetry change', 'A new host, merged through a pull request an independent reviewer approved.'],
-  '@w2/stats-client': ['Same change, no review', 'Identical code, pushed straight to main by the maintainer account.'],
-  '@wt/keyv': ['Install hook steals tokens', 'A preinstall script reads .npmrc and rewrites editor and agent configuration.'],
-  '@wt/router-core': ['Code in no commit', 'The published file has lines that no commit in the repository contains.'],
-  '@wt/color-utils': ['Worm in no commit', 'A postinstall worm that harvests every token it can find, then spreads.'],
-  '@wt/rh-utils': ['Release off the default branch', 'Tagged from a commit that main never reaches.'],
-  '@wt/indexed-btree': ['New host after a timer', 'Phones home only after a timer fires, pushed without review.'],
+  '@w3/stats-client': ['Honest change, properly reviewed', 'Sends usage stats to a new server. A second person reviewed and approved it.'],
+  '@w2/stats-client': ['Same change, nobody reviewed it', 'The exact same code, pushed straight in by the author\'s account alone.'],
+  '@wt/keyv': ['Install script steals keys', 'When installed, it reads saved npm keys and changes the settings of coding tools and AI assistants.'],
+  '@wt/router-core': ['Hidden code', 'The published package contains code that is not in the project\'s history at all.'],
+  '@wt/color-utils': ['Self-spreading worm', 'When installed, it collects every key it can find and uses them to infect other packages.'],
+  '@wt/rh-utils': ['Released from a side branch', 'Published from code that never made it into the main project.'],
+  '@wt/indexed-btree': ['Delayed phone-home', 'Waits on a timer, then contacts a new server. Nobody reviewed it.'],
 };
 const SEVERITY = { 'install.hook': 0, 'fs.read.secret': 1, 'config.write': 2, 'proc.spawn': 3, 'code.load': 4, 'net.connect': 5 };
 const bySeverity = (a, b) => SEVERITY[a.kind] - SEVERITY[b.kind];
@@ -439,24 +440,24 @@ function certificate(row) {
   const appr = independent(l).map((a) => a.login);
   const field = (label, value, w) => h('div', { class: `cert-line${value ? '' : ' blank'}` },
     h('dt', {}, label, h('span', { class: 'cert-w' }, w)),
-    h('dd', {}, value || 'no evidence'));
+    h('dd', {}, value || 'no proof'));
   const held = row.verdict !== 'allow';
   const doc = h('article', { class: `cert ${held ? 'held' : 'issued'}`, 'aria-label': `Warrant for ${row.package} ${row.to}: ${held ? 'refused, update held' : 'issued'}` },
     h('div', { class: 'cert-head' },
       h('span', {}, 'Warrant to install'),
       h('span', { class: 'cert-serial' }, `No. ${String(l.commit || 'unrecorded').slice(0, 8)}-${row.to}`)),
     h('p', { class: 'cert-title' }, `${row.package} ${row.to}`),
-    h('p', { class: 'cert-sub' }, `Update from ${row.from}. New power: ${(KIND[cap.kind] || cap.kind).toLowerCase()}, `, h('code', {}, cap.target === 'dynamic' ? 'computed at run time' : cap.target), '.'),
+    h('p', { class: 'cert-sub' }, `Update from ${row.from}. New: ${(KIND[cap.kind] || cap.kind).toLowerCase()}, `, h('code', {}, cap.target === 'dynamic' ? 'computed at run time' : cap.target), '.'),
     h('dl', { class: 'cert-lines' },
-      field('Published line', `${cap.file}:${l.line || cap.line}`, ''),
-      field('In a commit', l.commit ? `${String(l.commit).slice(0, 10)} by ${l.author}` : null, 'W1'),
-      field('On the default branch', l.commit && l.on_main ? 'reached from main' : null, 'W2'),
-      field('Independent review', appr.length ? `PR #${l.pr}, approved by ${appr.join(', ')}` : null, 'W3'),
-      field('Target named', l.names_target ? 'in the PR or changelog' : null, 'W4')),
-    h('p', { class: 'cert-foot' }, o.need === 99 ? 'Not allowed at any level of evidence.' : `Requires W${o.need ?? cap.level}. Evidence found: W${cap.level}.`),
+      field('The code', `${cap.file}, line ${l.line || cap.line}`, ''),
+      field('Saved in history', l.commit ? `${String(l.commit).slice(0, 10)} by ${l.author}` : null, 'W1'),
+      field('In the main code', l.commit && l.on_main ? 'yes' : null, 'W2'),
+      field('Checked by a second person', appr.length ? `review #${l.pr}, approved by ${appr.join(', ')}` : null, 'W3'),
+      field('Reviewer saw what it does', l.names_target ? 'named in the review or changelog' : null, 'W4')),
+    h('p', { class: 'cert-foot' }, o.need === 99 ? 'Not allowed without company approval.' : `Needs W${o.need ?? cap.level}. Found W${cap.level}: ${LEVEL[cap.level]}.`),
     h('div', { class: 'stamp', 'aria-hidden': 'true' },
-      h('span', { class: 'stamp-word' }, held ? 'Held' : 'Issued'),
-      h('span', { class: 'stamp-sub' }, held ? `pinned to ${row.pin} until ${new Date(row.hold_until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : 'evidence complete')));
+      h('span', { class: 'stamp-word' }, held ? 'Held' : 'Allowed'),
+      h('span', { class: 'stamp-sub' }, held ? `stays on ${row.pin} until ${new Date(row.hold_until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : 'proof complete')));
   doc.prepend(guillocheBand(600, 26, 7));
   doc.append(guillocheBand(600, 26, 7));
   return doc;
@@ -471,7 +472,7 @@ function miniChain(have, need) {
 async function loadHome() {
   try {
     const [t, a, s] = await Promise.all([api('/api/testbed'), api('/api/activity?limit=1').catch(() => null), STATIC ? site() : Promise.resolve(null)]);
-    if (!t.ran) { $('#home-cert').replaceChildren(h('p', { class: 'empty' }, 'Run the test bed once (Test bed, then "Run TRACE and JUDGE again") to fill this page.')); return; }
+    if (!t.ran) { $('#home-cert').replaceChildren(h('p', { class: 'empty' }, 'Check the test attacks once (Test attacks, then "Check all seven again") to fill this page.')); return; }
     const order = ['@wt/keyv', '@wt/color-utils', '@wt/router-core', '@wt/rh-utils', '@wt/indexed-btree', '@w2/stats-client', '@w3/stats-client'];
     const rows = [...t.rows].sort((x, y) => ((order.indexOf(x.package) + 1 || 9) - (order.indexOf(y.package) + 1 || 9)));
     const keyv = rows.find((r) => r.package === '@wt/keyv') || rows[0];
@@ -482,26 +483,26 @@ async function loadHome() {
       const states = r.capabilities.map((c) => judged(r.decision, c).state);
       const tone = r.verdict === 'allow' ? 'issued' : states.includes('block') ? 'blocked' : 'held';
       const [title, text] = TITLES[r.package] || [r.package, r.expected ? r.expected.why : ''];
-      const b = h('button', { type: 'button', class: 'reg-row', 'aria-label': `${title}, ${r.package} ${r.to}: ${r.verdict === 'allow' ? 'warrant issued' : 'held'}. Open the check.` },
+      const b = h('button', { type: 'button', class: 'reg-row', 'aria-label': `${title}, ${r.package} ${r.to}: ${r.verdict === 'allow' ? 'allowed' : 'held'}. Open the check.` },
         h('span', { class: 'reg-no' }, String(i + 1).padStart(2, '0')),
         h('span', { class: 'reg-what' }, h('strong', {}, title), h('span', {}, text)),
         h('span', { class: 'reg-pkg' }, r.package, h('small', {}, `${r.from} to ${r.to}`)),
-        w ? h('span', { class: 'reg-ev' }, miniChain(w.have, w.need), h('small', {}, w.need === 99 ? `W${w.have}, not allowable` : `W${w.have} of W${w.need ?? w.have}`)) : h('span', {}),
-        h('span', { class: `reg-stamp ${tone}` }, tone === 'issued' ? 'Issued' : tone === 'blocked' ? 'Held, blocked' : 'Held'));
+        w ? h('span', { class: 'reg-ev' }, miniChain(w.have, w.need), h('small', {}, w.need === 99 ? `proof W${w.have}, never allowed` : `proof W${w.have}, needs W${w.need ?? w.have}`)) : h('span', {}),
+        h('span', { class: `reg-stamp ${tone}` }, tone === 'issued' ? 'Allowed' : tone === 'blocked' ? 'Blocked' : 'Held'));
       b.addEventListener('click', () => openCheck(r));
       return h('li', {}, b);
     }));
-    $('#register-meta').textContent = `Seven updates built like real npm attacks, each with its git history made the way the attack happened. ${STATIC ? 'Recorded' : 'Decided'} ${fmtDate(t.at)}. Open one to read its warrant.`;
+    $('#register-meta').textContent = `Seven test updates: six copy real npm attacks, and one is an honest, reviewed change. ${STATIC ? 'Recorded' : 'Checked'} ${fmtDate(t.at)}. Click one to see the full check.`;
 
     const attacks = t.rows.filter((r) => r.expected && r.expected.verdict === 'hold'), held = attacks.filter((r) => r.verdict === 'hold');
     const clean = t.rows.filter((r) => r.expected && r.expected.verdict === 'allow'), allowed = clean.filter((r) => r.verdict === 'allow');
-    $('#home-seal').replaceChildren(rosette(320, { big: `${held.length}/${attacks.length}`, small: 'attacks held', ring: `held before install, ${STATIC ? 'recorded' : 'decided'} ${new Date(t.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}, evidence from git and code review, ` }));
-    $('#home-seal-text').textContent = `Every one of the ${attacks.length} attacks was held before it could install. The ${clean.length === 1 ? 'one change' : `${clean.length} changes`} with an independent review ${allowed.length === clean.length ? (clean.length === 1 ? 'got its warrant' : 'got their warrants') : 'did not all get warrants'}, so honest releases still ship.`;
+    $('#home-seal').replaceChildren(rosette(320, { big: `${held.length}/${attacks.length}`, small: 'attacks stopped', ring: `stopped before install, ${STATIC ? 'recorded' : 'checked'} ${new Date(t.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}, proof from project history and code review, ` }));
+    $('#home-seal-text').textContent = `All ${attacks.length} attacks were stopped before they could install. The ${clean.length === 1 ? 'honest change, reviewed by a second person, was' : `${clean.length} honest, reviewed changes were`} ${allowed.length === clean.length ? 'allowed' : 'not all allowed'}, so good updates still get through.`;
     const npm = s ? s.checks.filter((c) => !c.package.startsWith('@w')) : [];
     const good = t.rows.filter((r) => r.ok).length;
-    const facts = [['Test bed', `${good} of ${t.rows.length} decided as expected`]];
-    if (npm.length) facts.push(['Real npm updates', `${npm.length} traced to their GitHub history (${npm.map((c) => c.package).join(', ')})`]);
-    if (a) facts.push(['Ledger', a.ok ? `${a.count} entries, hash chain intact` : `${a.count} entries, chain broken`]);
+    const facts = [['Test attacks', `${good} of ${t.rows.length} right answers`]];
+    if (npm.length) facts.push(['Real npm updates', `${npm.length} traced to their real GitHub history (${npm.map((c) => c.package).join(', ')})`]);
+    if (a) facts.push(['Activity log', a.ok ? `${a.count} entries, none changed` : `${a.count} entries, tampered with`]);
     facts.push([STATIC ? 'Recorded by' : 'Run on', STATIC ? `GitHub Actions, ${fmtDate(t.at)}` : `this computer, ${fmtDate(t.at)}`]);
     $('#home-figures').replaceChildren(...facts.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
   } catch (err) {
@@ -528,7 +529,7 @@ function route() {
     if (a.dataset.view === v) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  document.title = `${{ home: 'No warrant, no install', check: 'Check an update', testbed: 'Test bed scenarios', activity: 'Activity', levels: 'How it works' }[v]}: WARRANT`;
+  document.title = `${{ home: 'No warrant, no install', check: 'Check an update', testbed: 'Test attacks', activity: 'Activity log', levels: 'How it works' }[v]}: WARRANT`;
   clearInterval(refresh);
   if (v === 'home') loadHome();
   if (v === 'testbed') loadTestbed(false);
@@ -550,9 +551,9 @@ window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); $(
     } catch (err) { showError($('#check-error'), err.message); }
   } else {
     addExamples([
-      { label: 'Reviewed telemetry change', note: '@w3/stats-client', package: '@w3/stats-client', from: '1.2.0', to: '1.3.0' },
-      { label: 'Install hook stealing tokens', note: '@wt/keyv', package: '@wt/keyv', from: '5.6.0', to: '6.0.0' },
-      { label: 'Code in no commit', note: '@wt/router-core', package: '@wt/router-core', from: '1.0.0', to: '1.0.1' },
+      { label: 'Honest change, properly reviewed', note: '@w3/stats-client', package: '@w3/stats-client', from: '1.2.0', to: '1.3.0' },
+      { label: 'Install script steals keys', note: '@wt/keyv', package: '@wt/keyv', from: '5.6.0', to: '6.0.0' },
+      { label: 'Hidden code', note: '@wt/router-core', package: '@wt/router-core', from: '1.0.0', to: '1.0.1' },
       { label: 'Real npm update', note: 'dotenv', package: 'dotenv', from: '16.4.5', to: '16.4.7', approveOld: true },
     ]);
   }

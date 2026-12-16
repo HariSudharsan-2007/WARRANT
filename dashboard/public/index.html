@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>WARRANT: dependency update checks</title>
-  <meta name="description" content="WARRANT checks npm dependency updates: what a new version can newly do, and whether git and code review back every line behind it.">
+  <meta name="description" content="WARRANT checks code package updates before they install: what a new version can newly do, and whether a second person reviewed that code.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -27,8 +27,8 @@
       <nav class="nav" aria-label="Main">
         <a href="#home" data-view="home">Home</a>
         <a href="#check" data-view="check">Check an update</a>
-        <a href="#testbed" data-view="testbed">Test bed</a>
-        <a href="#activity" data-view="activity">Activity</a>
+        <a href="#testbed" data-view="testbed">Test attacks</a>
+        <a href="#activity" data-view="activity">Activity log</a>
         <a href="#levels" data-view="levels">How it works</a>
       </nav>
       <span class="local-badge" id="mode-badge">Running on this computer only</span>
@@ -43,10 +43,10 @@
         <div class="wrap hero-grid">
           <div class="hero-copy">
             <h1 id="h-home">No warrant, <br>no install.</h1>
-            <p class="hero-lede">A stolen maintainer token can publish a perfectly signed npm release. Before an update gets to run, WARRANT asks for proof that a second person reviewed every line that gives it a new power: a commit, the default branch, an independent approval. Missing proof means no warrant, and the update is held.</p>
+            <p class="hero-lede">Almost every app is built from free code packages downloaded from npm, and they update all the time. If a hacker steals a package author's login, they can publish a poisoned update that looks completely official. WARRANT checks each update before it installs: for anything new the update can do, it asks for proof that a second person reviewed that code. No proof means no warrant, and the update is not installed.</p>
             <div class="hero-actions">
-              <a class="btn btn-ink" href="#check" data-open="@wt/keyv">Open this warrant</a>
-              <a class="btn btn-line" href="#levels">How the evidence is weighed</a>
+              <a class="btn btn-ink" href="#check" data-open="@wt/keyv">See why this update was held</a>
+              <a class="btn btn-line" href="#levels">How WARRANT decides</a>
             </div>
             <p class="team">ActTrident AI Hackathon 2026. Tanay, Hari and Laiba.</p>
           </div>
@@ -57,8 +57,8 @@
 
       <section class="wrap band" aria-labelledby="h-register">
         <div class="band-head">
-          <h2 id="h-register">Register of decisions</h2>
-          <p id="register-meta">Seven updates built like real npm attacks, each with its git history made the way the attack happened. Open one to read its warrant.</p>
+          <h2 id="h-register">What WARRANT decided</h2>
+          <p id="register-meta">Seven test updates: six copy real npm attacks, and one is an honest, reviewed change. Click one to see the full check.</p>
         </div>
         <ol class="register" id="home-register"></ol>
       </section>
@@ -74,13 +74,13 @@
 
       <section class="wrap band" aria-labelledby="h-custody">
         <div class="band-head">
-          <h2 id="h-custody">Three checkpoints</h2>
-          <p>The same decision holds before the update installs, while it runs, and after a token leaks.</p>
+          <h2 id="h-custody">Three lines of defence</h2>
+          <p>The same decision is enforced before the update installs, while its code runs, and after a key is stolen.</p>
         </div>
         <ol class="custody">
-          <li><h3>Before install</h3><p><b>TRACE and JUDGE.</b> Find what the new version can newly do, follow each line to its commit, branch and review, then issue the warrant or hold the update for 72 hours and alert every maintainer.</p></li>
-          <li><h3>While it runs</h3><p><b>Runtime gate.</b> The decision is enforced inside Node, so a held capability is refused even if the update was installed anyway.</p></li>
-          <li><h3>After a leak</h3><p><b>SHIELD.</b> Real credentials stay in a broker that issues one-time tickets. Decoy tokens raise the alarm and isolate the machine the moment they are used.</p></li>
+          <li><h3>Before install</h3><p><b>TRACE and JUDGE</b> find what the new version can newly do, trace that code back to who wrote and who reviewed it, then allow the update or hold it for 72 hours and warn the package's authors.</p></li>
+          <li><h3>While it runs</h3><p><b>Runtime gate.</b> A guard inside Node.js blocks anything the update was not allowed to do, even if someone installed it anyway.</p></li>
+          <li><h3>After a leak</h3><p><b>SHIELD.</b> Real passwords and keys stay in a locked safe that hands out single-use keys. Fake bait keys sit where malware looks; using one sounds the alarm and cuts the machine off.</p></li>
         </ol>
       </section>
     </section>
@@ -90,7 +90,7 @@
       <div class="page-head">
         <div class="wrap">
           <h1 id="h-check">Check a package update</h1>
-          <p class="lede">A signature shows who published an update. WARRANT shows whether anyone checked it: it finds what the new version can newly do and follows every line behind it to its commit, its branch and its review. Nothing is installed or run.</p>
+          <p class="lede">Type a package and two versions. WARRANT finds everything the new version can do that the old one could not, and checks whether a second person reviewed that code. It only reads the package: nothing is installed or run.</p>
         </div>
       </div>
       <div class="wrap">
@@ -122,7 +122,7 @@
             <div class="check-option">
               <input type="checkbox" id="f-approve-old" name="approveOld">
               <label for="f-approve-old">Treat what the current version already does as approved
-                <span class="hint">For a package the approved scope does not list yet. Use "none" as the current version for a new dependency.</span></label>
+                <span class="hint">Use this for a package your company has not reviewed before. For a brand new package, type "none" as the current version.</span></label>
             </div>
           </div>
           <div class="examples" id="examples">
@@ -144,18 +144,18 @@
     <section id="view-testbed" class="view" aria-labelledby="h-testbed" hidden>
       <div class="page-head">
         <div class="wrap">
-          <h1 id="h-testbed">Test bed scenarios</h1>
-          <p class="lede">Seven updates modelled on real npm attacks, each with its git history built the way the attack happened. TRACE reads each one, JUDGE decides, and the outcome is compared with what should happen.</p>
+          <h1 id="h-testbed">Test attacks</h1>
+          <p class="lede">We rebuilt six real kinds of npm attack, plus one honest update, each with a project history made the way it really happened. WARRANT checks every one, and its answer is compared with the right answer.</p>
           <div id="testbed-summary" class="summary"></div>
           <p id="testbed-meta" class="head-meta"></p>
         </div>
       </div>
       <div class="wrap">
         <div class="toolbar" id="testbed-toolbar">
-          <button class="button button-secondary" id="testbed-run" type="button">Run TRACE and JUDGE again</button>
+          <button class="button button-secondary" id="testbed-run" type="button">Check all seven again</button>
           <div class="check-option">
             <input type="checkbox" id="testbed-gitea">
-            <label for="testbed-gitea">Read evidence from Gitea and the registry (Docker test bed)</label>
+            <label for="testbed-gitea">Use the full Docker setup (a private code server and npm registry)</label>
           </div>
         </div>
         <div id="testbed-error" class="alert alert-error" role="alert" hidden></div>
@@ -167,8 +167,8 @@
     <section id="view-activity" class="view" aria-labelledby="h-activity" hidden>
       <div class="page-head">
         <div class="wrap">
-          <h1 id="h-activity">Activity</h1>
-          <p class="lede">Every decision, runtime denial, credential request and tripwire alert from the demo is written to a hash-chained ledger. Changing or removing any entry breaks the chain.</p>
+          <h1 id="h-activity">Activity log</h1>
+          <p class="lede">Everything WARRANT did during the demo: updates it held, actions it blocked while code ran, keys it handed out or refused, and alarms from fake bait keys. Each entry is locked to the one before it, so nobody can quietly change or delete one.</p>
           <div id="ledger-status"></div>
         </div>
       </div>
@@ -184,33 +184,33 @@
     <section id="view-levels" class="view" aria-labelledby="h-levels" hidden>
       <div class="page-head">
         <div class="wrap">
-          <h1 id="h-levels">How evidence levels work</h1>
-          <p class="lede">For every line that gives a package a new capability, WARRANT follows the chain from the published code back to a person who reviewed it. The level is where the weakest line's chain stops.</p>
+          <h1 id="h-levels">How WARRANT decides</h1>
+          <p class="lede">When an update can do something new, like connect to the internet or run a script when it installs, WARRANT traces the code behind it back step by step and gives it a proof level from W0 to W4. If even one line has weak proof, that new ability gets the weak level.</p>
         </div>
       </div>
       <div class="wrap">
         <div class="sheet">
           <ol class="level-steps">
-            <li><span class="lvl">W0</span><div><h3>In no commit</h3><p>The published line is in no commit at the release. Nobody can have reviewed it.</p></div></li>
-            <li><span class="lvl">W1</span><div><h3>In a commit, off the default branch</h3><p>For example, a release tagged on an orphan branch that main never reaches.</p></div></li>
-            <li><span class="lvl">W2</span><div><h3>On the default branch</h3><p>Pushed or merged to main, with no independent review.</p></div></li>
-            <li><span class="lvl">W3</span><div><h3>Independently approved</h3><p>Merged through a pull request approved by a person with write access who is neither the author nor the person who merged it. Bot and AI approvals never count.</p></div></li>
-            <li><span class="lvl">W4</span><div><h3>Approved, and the target is named</h3><p>As W3, and the pull request or changelog names the exact host, hook or path.</p></div></li>
+            <li><span class="lvl">W0</span><div><h3>Not in the project's history</h3><p>The code was slipped into the published package. Nobody could have reviewed it.</p></div></li>
+            <li><span class="lvl">W1</span><div><h3>Saved, but outside the main code</h3><p>It is in the history, but on a side branch the main project never includes.</p></div></li>
+            <li><span class="lvl">W2</span><div><h3>In the main code, nobody else checked it</h3><p>One person added it to the main project, with no second pair of eyes.</p></div></li>
+            <li><span class="lvl">W3</span><div><h3>Checked by a second person</h3><p>Approved in a review by someone else who is allowed to change the code, not the person who wrote it or added it. Approvals from bots or AI never count.</p></div></li>
+            <li><span class="lvl">W4</span><div><h3>Checked, and the reviewer saw exactly what it does</h3><p>As W3, and the review or changelog names the exact server, script or file, so the reviewer knew what they approved.</p></div></li>
           </ol>
         </div>
-        <h2>What each capability needs</h2>
+        <h2>How much proof each new ability needs</h2>
         <div class="sheet table-sheet">
           <table class="table">
-            <caption class="visually-hidden">Required levels</caption>
-            <thead><tr><th scope="col">Capability</th><th scope="col">Already approved for the package</th><th scope="col">New in this update</th></tr></thead>
+            <caption class="visually-hidden">Proof needed</caption>
+            <thead><tr><th scope="col">What the update can do</th><th scope="col">Already approved for this package</th><th scope="col">New in this update</th></tr></thead>
             <tbody>
-              <tr><th scope="row">Network connection, starting a program, loading code at run time</th><td>W2</td><td>W3</td></tr>
-              <tr><th scope="row">Install hook</th><td>W2</td><td>W4</td></tr>
-              <tr><th scope="row">Reading a secret, writing tool configuration</th><td>W2</td><td>Blocked unless the organisation allows it</td></tr>
+              <tr><th scope="row">Connect to the internet, start another program, load extra code while running</th><td>W2</td><td>W3, checked by a second person</td></tr>
+              <tr><th scope="row">Run a script when installed</th><td>W2</td><td>W4, and the reviewer saw what it runs</td></tr>
+              <tr><th scope="row">Read passwords or keys, change the settings of coding tools</th><td>W2</td><td>Blocked unless your company approves it</td></tr>
             </tbody>
           </table>
         </div>
-        <p class="after-table">An update that falls short is held: it stays pinned to the current version for 72 hours and every maintainer is alerted, in case one account has been taken over. On the machine, a runtime gate enforces the same decision, real credentials stay in a broker, and decoy tokens raise an alarm when stolen.</p>
+        <p class="after-table">If the proof falls short, the update is held: projects stay on the current version for 72 hours, and the package's authors are warned in case one of their accounts was stolen. While code runs, a guard blocks the same actions, real passwords stay in a locked safe that hands out single-use keys, and fake bait keys raise an alarm if anyone steals them.</p>
       </div>
     </section>
   </main>
