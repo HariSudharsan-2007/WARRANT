@@ -18,3 +18,4 @@ fix-merge.sh
 dist/
 trace/.bench-tmp/
 trace/.fixtures-tmp/
+_site/

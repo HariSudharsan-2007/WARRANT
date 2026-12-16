@@ -71,6 +71,11 @@ check an update (the same check as below, with each capability's evidence ladder
 requires), the seven test bed scenarios with a button to run TRACE and JUDGE again, the ledger's activity with the
 hash chain verified, and how the levels work. Plain Node and HTML: nothing to install or build.
 
+The same page is published to GitHub Pages (`.github/workflows/site.yml`) with recorded results: on every push to
+main, GitHub Actions runs the lite demo, TRACE and JUDGE over the test bed, and check-update on real public npm
+updates (`dashboard/site-checks.json`), and publishes what they produced. `node dashboard/build-site.mjs` builds it
+locally into `_site/`.
+
 ### Any update, one command
 
 ```bash

@@ -1,0 +1,57 @@
+# The public WARRANT site (GitHub Pages). Every number on it comes from running WARRANT here:
+# the demo on the lite test bed (ledger), TRACE -> JUDGE over the test bed scenarios, and
+# check-update on real public npm updates (dashboard/site-checks.json). Nothing is typed in.
+# One-time setup by a repo admin: Settings -> Pages -> Source: GitHub Actions.
+name: site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build the site from real runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: OPA, JUDGE and TRACE packages (install scripts off)
+        run: npm run setup
+      - name: Demo on the lite test bed (fills the hash-chained ledger)
+        run: npm run demo:lite
+      - name: TRACE -> JUDGE over the test bed scenarios
+        run: npm run pipeline
+      - name: Check real npm updates and build the site
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node dashboard/build-site.mjs --out _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    name: publish to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    # until an admin turns Pages on, the site is built and checked but not published
+    continue-on-error: true
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

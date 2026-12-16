@@ -56,7 +56,7 @@ async function checkUpdate(body) {
 
 // ---- test bed: the pipeline's last run ----
 const KIND_ORDER = ['install.hook', 'fs.read.secret', 'config.write', 'proc.spawn', 'code.load', 'net.connect'];
-function testbed() {
+export function testbed() {
   const dir = path.join(home(), 'pipeline');
   const summary = readJson(path.join(dir, 'summary.json'));
   if (!summary) return { ran: false };
@@ -80,7 +80,7 @@ function testbed() {
 
 // ---- activity: the hash-chained ledger ----
 const FILE_LEDGER = () => process.env.WARRANT_LEDGER || path.join(home(), 'ledger.jsonl');
-function activity(limit) {
+export function activity(limit) {
   const file = FILE_LEDGER();
   const v = ledger.verify(file);
   let entries = [];

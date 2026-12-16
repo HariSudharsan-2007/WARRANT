@@ -1,0 +1,5 @@
+[
+  { "label": "Real npm update", "package": "dotenv", "from": "16.4.5", "to": "16.4.7", "approveOld": true },
+  { "label": "Real npm update", "package": "semver", "from": "7.6.2", "to": "7.6.3", "approveOld": true },
+  { "label": "Real npm update", "package": "ms", "from": "2.1.2", "to": "2.1.3", "approveOld": true }
+]
