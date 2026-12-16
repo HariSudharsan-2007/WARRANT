@@ -21,7 +21,7 @@
   <header class="masthead">
     <div class="wrap masthead-row">
       <a class="brand" href="#home" aria-label="WARRANT home">
-        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 7.4 5.1 13.4 12 15 6.9-1.6 12-7.6 12-15V7L16 2Z" fill="currentColor"/><path d="m10.5 16 3.8 3.8 7.4-7.6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="20" cy="20" r="13.5" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="1.5 2"/><path d="M12 15l3.2 11L20 17l4.8 9L28 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/></svg>
         <span class="brand-name">WARRANT</span>
       </a>
       <nav class="nav" aria-label="Main">
@@ -42,93 +42,45 @@
       <div class="hero">
         <div class="wrap hero-grid">
           <div class="hero-copy">
-            <p class="kicker">npm supply chain, ActTrident AI Hackathon 2026</p>
-            <h1 id="h-home">Signed isn’t the same as <span class="nowrap">checked.</span></h1>
-            <p class="hero-lede">A stolen maintainer token can publish a perfectly signed release. WARRANT asks the question signatures can’t: did a second person ever review the code that gives this update new powers? No evidence, no install.</p>
+            <h1 id="h-home">No warrant, <br>no install.</h1>
+            <p class="hero-lede">A stolen maintainer token can publish a perfectly signed npm release. Before an update gets to run, WARRANT asks for proof that a second person reviewed every line that gives it a new power: a commit, the default branch, an independent approval. Missing proof means no warrant, and the update is held.</p>
             <div class="hero-actions">
-              <a class="pill pill-dark" href="#check" data-open="@wt/keyv">See an attack get held</a>
-              <a class="pill pill-line" href="#levels">How it works</a>
+              <a class="btn btn-ink" href="#check" data-open="@wt/keyv">Open this warrant</a>
+              <a class="btn btn-line" href="#levels">How the evidence is weighed</a>
             </div>
-            <p class="team">Team <strong>Tanay</strong>, <strong>Hari</strong> and <strong>Laiba</strong></p>
+            <p class="team">ActTrident AI Hackathon 2026. Tanay, Hari and Laiba.</p>
           </div>
-          <figure class="hero-art" aria-label="A package's evidence chain breaks before an independent review, so the update is held">
-            <svg viewBox="0 0 560 470" role="img" aria-hidden="true">
-              <defs>
-                <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.6" fill="#c9cfe8"/></pattern>
-              </defs>
-              <rect x="18" y="26" width="524" height="420" rx="34" fill="url(#dots)"/>
-              <circle cx="300" cy="236" r="178" fill="#e5e9ff"/>
-              <!-- the published package -->
-              <g class="art-pkg">
-                <path d="M60 300 140 262l80 38v88l-80 38-80-38z" fill="#fff" stroke="#10162f" stroke-width="4" stroke-linejoin="round"/>
-                <path d="M60 300l80 38 80-38M140 338v88" fill="none" stroke="#10162f" stroke-width="4" stroke-linejoin="round"/>
-                <path d="M98 281l80 38v26" fill="none" stroke="#3b4cff" stroke-width="10" stroke-linejoin="round"/>
-                <text x="140" y="458" text-anchor="middle" class="art-label">@wt/keyv 6.0.0</text>
-              </g>
-              <!-- the new capability -->
-              <g class="art-code">
-                <rect x="34" y="120" width="214" height="92" rx="14" fill="#10162f"/>
-                <text x="54" y="152" class="art-mono" fill="#8d97c7">"scripts": {</text>
-                <text x="70" y="177" class="art-mono" fill="#ffb020">"preinstall":</text>
-                <text x="70" y="198" class="art-mono" fill="#fff">"node steal.js"</text>
-                <path d="M140 212v46" stroke="#10162f" stroke-width="4" stroke-dasharray="2 8" stroke-linecap="round"/>
-              </g>
-              <!-- the evidence chain -->
-              <path class="art-chain" d="M248 166 C 300 150, 318 128, 352 118" fill="none" stroke="#10162f" stroke-width="5" stroke-linecap="round"/>
-              <g class="art-link l1"><circle cx="292" cy="150" r="21" fill="#3b4cff" stroke="#10162f" stroke-width="4"/><path d="m283 150 6 6 11-12" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
-              <g class="art-link l2"><circle cx="352" cy="118" r="21" fill="#3b4cff" stroke="#10162f" stroke-width="4"/><path d="m343 118 6 6 11-12" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
-              <g class="art-break">
-                <path d="M373 112 l14 -6 l-6 12 l16 -8" fill="none" stroke="#e5322d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-                <circle cx="420" cy="98" r="21" fill="#fff" stroke="#e5322d" stroke-width="4"/>
-                <path d="m412 90 16 16m0-16-16 16" stroke="#e5322d" stroke-width="4" stroke-linecap="round"/>
-                <path d="M441 92 C 462 86, 470 80, 482 74" fill="none" stroke="#9aa3c7" stroke-width="4" stroke-dasharray="3 9" stroke-linecap="round"/>
-              </g>
-              <!-- the reviewer nobody asked -->
-              <g class="art-reviewer">
-                <circle cx="500" cy="64" r="30" fill="#fff" stroke="#9aa3c7" stroke-width="4" stroke-dasharray="6 7"/>
-                <circle cx="500" cy="56" r="8" fill="#9aa3c7"/>
-                <path d="M486 80c3-9 8-13 14-13s11 4 14 13" fill="#9aa3c7"/>
-              </g>
-              <text x="292" y="196" text-anchor="middle" class="art-small">commit</text>
-              <text x="352" y="164" text-anchor="middle" class="art-small">main</text>
-              <text x="420" y="144" text-anchor="middle" class="art-small art-red">no review</text>
-              <!-- the verdict -->
-              <g class="art-stamp">
-                <rect x="292" y="270" width="204" height="96" rx="16" fill="#fff6e0" stroke="#c77700" stroke-width="5"/>
-                <rect x="302" y="280" width="184" height="76" rx="10" fill="none" stroke="#c77700" stroke-width="2"/>
-                <text x="394" y="334" text-anchor="middle" class="art-stamp-text">HELD</text>
-              </g>
-            </svg>
-          </figure>
+          <div class="hero-doc" id="home-cert" aria-live="polite"></div>
         </div>
-        <div class="figures" id="home-figures" aria-label="Results from the latest run"></div>
       </div>
+      <div class="microprint" aria-hidden="true"></div>
 
-      <section class="wrap band" aria-labelledby="h-attacks">
+      <section class="wrap band" aria-labelledby="h-register">
         <div class="band-head">
-          <h2 id="h-attacks">Seven updates. Built like real attacks.</h2>
-          <p>Each one has its git history built the way the original attack happened. Open one to see where its evidence chain breaks.</p>
+          <h2 id="h-register">Register of decisions</h2>
+          <p id="register-meta">Seven updates built like real npm attacks, each with its git history made the way the attack happened. Open one to read its warrant.</p>
         </div>
-        <div class="tiles" id="home-tiles"></div>
+        <ol class="register" id="home-register"></ol>
       </section>
 
-      <section class="wrap band stat-band" aria-labelledby="h-stat">
+      <section class="wrap band seal-band" aria-labelledby="h-seal">
+        <div class="seal" id="home-seal" aria-hidden="true"></div>
         <div>
-          <h2 id="h-stat">Did anything get through?</h2>
-          <a class="pill pill-dark" href="#testbed">See every decision</a>
+          <h2 id="h-seal">Did anything get through?</h2>
+          <p class="seal-text" id="home-seal-text"></p>
+          <dl class="ledger-facts" id="home-figures"></dl>
         </div>
-        <div id="home-stat"></div>
       </section>
 
-      <section class="wrap band" aria-labelledby="h-layers">
+      <section class="wrap band" aria-labelledby="h-custody">
         <div class="band-head">
-          <h2 id="h-layers">Three checkpoints, one decision.</h2>
-          <p>Before the update, while it runs, and after a token leaks.</p>
+          <h2 id="h-custody">Three checkpoints</h2>
+          <p>The same decision holds before the update installs, while it runs, and after a token leaks.</p>
         </div>
-        <ol class="layers">
-          <li><span class="layer-step">Before install</span><h3>TRACE and JUDGE</h3><p>Find what the new version can newly do. Follow each line to its commit, branch and review, then allow it or hold it for 72 hours and alert every maintainer.</p></li>
-          <li><span class="layer-step">While it runs</span><h3>Runtime gate</h3><p>The same decision is enforced inside Node: a held capability is refused even if the update was installed anyway.</p></li>
-          <li><span class="layer-step">After a leak</span><h3>SHIELD</h3><p>Real credentials stay in a broker that hands out one-time tickets. Decoy tokens raise an alarm and isolate the machine the moment they are used.</p></li>
+        <ol class="custody">
+          <li><h3>Before install</h3><p><b>TRACE and JUDGE.</b> Find what the new version can newly do, follow each line to its commit, branch and review, then issue the warrant or hold the update for 72 hours and alert every maintainer.</p></li>
+          <li><h3>While it runs</h3><p><b>Runtime gate.</b> The decision is enforced inside Node, so a held capability is refused even if the update was installed anyway.</p></li>
+          <li><h3>After a leak</h3><p><b>SHIELD.</b> Real credentials stay in a broker that issues one-time tickets. Decoy tokens raise the alarm and isolate the machine the moment they are used.</p></li>
         </ol>
       </section>
     </section>

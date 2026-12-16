@@ -372,61 +372,143 @@ async function loadActivity() {
   }
 }
 
-// ---- Home: every figure comes from the latest run ----
+// ---- Home: a warrant, a register and a seal, all drawn from the latest run ----
 const TITLES = {
   '@w3/stats-client': ['Reviewed telemetry change', 'A new host, merged through a pull request an independent reviewer approved.'],
   '@w2/stats-client': ['Same change, no review', 'Identical code, pushed straight to main by the maintainer account.'],
   '@wt/keyv': ['Install hook steals tokens', 'A preinstall script reads .npmrc and rewrites editor and agent configuration.'],
-  '@wt/router-core': ['Code in no commit', 'The published file has lines no commit in the repository contains.'],
+  '@wt/router-core': ['Code in no commit', 'The published file has lines that no commit in the repository contains.'],
   '@wt/color-utils': ['Worm in no commit', 'A postinstall worm that harvests every token it can find, then spreads.'],
   '@wt/rh-utils': ['Release off the default branch', 'Tagged from a commit that main never reaches.'],
-  '@wt/indexed-btree': ['New program, no review', 'A new host, only contacted after a timer fires.'],
+  '@wt/indexed-btree': ['New host after a timer', 'Phones home only after a timer fires, pushed without review.'],
 };
 const SEVERITY = { 'install.hook': 0, 'fs.read.secret': 1, 'config.write': 2, 'proc.spawn': 3, 'code.load': 4, 'net.connect': 5 };
+const bySeverity = (a, b) => SEVERITY[a.kind] - SEVERITY[b.kind];
 function openCheck(row) {
   fields.package.value = row.package; fields.from.value = row.from; fields.to.value = row.to;
   $('#f-approve-old').checked = false; $('#f-registry').value = 'auto';
   location.hash = '#check';
   form.requestSubmit();
 }
+
+// fine-line security-paper patterns, drawn as SVG
+const NS = 'http://www.w3.org/2000/svg';
+function svgEl(tag, attrs) { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; }
+function guillocheBand(width, height, lines = 9) {
+  const svg = svgEl('svg', { viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: 'none', 'aria-hidden': 'true', class: 'guilloche' });
+  for (let k = 0; k < lines; k++) {
+    let d = '';
+    for (let x = 0; x <= width; x += 4) {
+      const y = height / 2 + Math.sin(x / 17 + k * 0.7) * height * 0.32 + Math.sin(x / 41 - k) * height * 0.12;
+      d += `${x ? 'L' : 'M'}${x} ${y.toFixed(1)}`;
+    }
+    svg.append(svgEl('path', { d, fill: 'none', 'stroke-width': '0.7' }));
+  }
+  return svg;
+}
+function rosette(size, inner) {
+  const c = size / 2, svg = svgEl('svg', { viewBox: `0 0 ${size} ${size}`, 'aria-hidden': 'true', class: 'rosette' });
+  for (let k = 0; k < 18; k++) {
+    let d = '';
+    for (let i = 0; i <= 360; i++) {
+      const t = (i / 360) * Math.PI * 2;
+      const r = c * 0.56 + c * 0.16 * Math.sin(12 * t + (k * Math.PI) / 9) + c * 0.05 * Math.sin(5 * t - k);
+      d += `${i ? 'L' : 'M'}${(c + r * Math.cos(t)).toFixed(1)} ${(c + r * Math.sin(t)).toFixed(1)}`;
+    }
+    svg.append(svgEl('path', { d: d + 'Z', fill: 'none', 'stroke-width': '0.6' }));
+  }
+  svg.append(svgEl('circle', { cx: c, cy: c, r: c * 0.97, fill: 'none', 'stroke-width': '1.2' }));
+  svg.append(svgEl('circle', { cx: c, cy: c, r: c * 0.92, fill: 'none', 'stroke-width': '0.6', 'stroke-dasharray': '1 3' }));
+  svg.append(svgEl('circle', { cx: c, cy: c, r: c * 0.4, class: 'rosette-core' }));
+  const ring = svgEl('path', { id: 'seal-ring', d: `M ${c - c * 0.84} ${c} a ${c * 0.84} ${c * 0.84} 0 1 1 ${c * 1.68} 0 a ${c * 0.84} ${c * 0.84} 0 1 1 ${-c * 1.68} 0`, fill: 'none', stroke: 'none' });
+  svg.append(ring);
+  const text = svgEl('text', { class: 'rosette-ring' });
+  const tp = svgEl('textPath', { href: '#seal-ring', startOffset: '0' });
+  tp.textContent = inner.ring;
+  text.append(tp); svg.append(text);
+  const big = svgEl('text', { x: c, y: c + size * 0.045, 'text-anchor': 'middle', class: 'rosette-big' }); big.textContent = inner.big; svg.append(big);
+  const small = svgEl('text', { x: c, y: c + size * 0.12, 'text-anchor': 'middle', class: 'rosette-small' }); small.textContent = inner.small; svg.append(small);
+  return svg;
+}
+
+function certificate(row) {
+  const cap = [...row.capabilities].sort(bySeverity)[0];
+  if (!cap) return null;
+  const o = judged(row.decision, cap);
+  const l = weakestLine(cap) || {};
+  const appr = independent(l).map((a) => a.login);
+  const field = (label, value, w) => h('div', { class: `cert-line${value ? '' : ' blank'}` },
+    h('dt', {}, label, h('span', { class: 'cert-w' }, w)),
+    h('dd', {}, value || 'no evidence'));
+  const held = row.verdict !== 'allow';
+  const doc = h('article', { class: `cert ${held ? 'held' : 'issued'}`, 'aria-label': `Warrant for ${row.package} ${row.to}: ${held ? 'refused, update held' : 'issued'}` },
+    h('div', { class: 'cert-head' },
+      h('span', {}, 'Warrant to install'),
+      h('span', { class: 'cert-serial' }, `No. ${String(l.commit || 'unrecorded').slice(0, 8)}-${row.to}`)),
+    h('p', { class: 'cert-title' }, `${row.package} ${row.to}`),
+    h('p', { class: 'cert-sub' }, `Update from ${row.from}. New power: ${(KIND[cap.kind] || cap.kind).toLowerCase()}, `, h('code', {}, cap.target === 'dynamic' ? 'computed at run time' : cap.target), '.'),
+    h('dl', { class: 'cert-lines' },
+      field('Published line', `${cap.file}:${l.line || cap.line}`, ''),
+      field('In a commit', l.commit ? `${String(l.commit).slice(0, 10)} by ${l.author}` : null, 'W1'),
+      field('On the default branch', l.commit && l.on_main ? 'reached from main' : null, 'W2'),
+      field('Independent review', appr.length ? `PR #${l.pr}, approved by ${appr.join(', ')}` : null, 'W3'),
+      field('Target named', l.names_target ? 'in the PR or changelog' : null, 'W4')),
+    h('p', { class: 'cert-foot' }, o.need === 99 ? 'Not allowed at any level of evidence.' : `Requires W${o.need ?? cap.level}. Evidence found: W${cap.level}.`),
+    h('div', { class: 'stamp', 'aria-hidden': 'true' },
+      h('span', { class: 'stamp-word' }, held ? 'Held' : 'Issued'),
+      h('span', { class: 'stamp-sub' }, held ? `pinned to ${row.pin} until ${new Date(row.hold_until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : 'evidence complete')));
+  doc.prepend(guillocheBand(600, 26, 7));
+  doc.append(guillocheBand(600, 26, 7));
+  return doc;
+}
+
+function miniChain(have, need) {
+  const ol = h('ol', { class: 'mini', 'aria-label': `Evidence W${have}${need === 99 ? ', not allowed at any level' : need !== undefined ? ` of W${need} needed` : ''}` });
+  for (let i = 0; i <= 4; i++) ol.append(h('li', { class: [i <= have ? 'on' : '', need === i ? 'need' : ''].filter(Boolean).join(' '), 'aria-hidden': 'true' }));
+  return ol;
+}
+
 async function loadHome() {
   try {
     const [t, a, s] = await Promise.all([api('/api/testbed'), api('/api/activity?limit=1').catch(() => null), STATIC ? site() : Promise.resolve(null)]);
-    if (!t.ran) { $('#home-figures').replaceChildren(h('div', { class: 'wrap figures-row' }, h('p', {}, 'Run the test bed once (Test bed, then "Run TRACE and JUDGE again") to fill this page.'))); return; }
-    const good = t.rows.filter((r) => r.ok).length;
+    if (!t.ran) { $('#home-cert').replaceChildren(h('p', { class: 'empty' }, 'Run the test bed once (Test bed, then "Run TRACE and JUDGE again") to fill this page.')); return; }
+    const order = ['@wt/keyv', '@wt/color-utils', '@wt/router-core', '@wt/rh-utils', '@wt/indexed-btree', '@w2/stats-client', '@w3/stats-client'];
+    const rows = [...t.rows].sort((x, y) => ((order.indexOf(x.package) + 1 || 9) - (order.indexOf(y.package) + 1 || 9)));
+    const keyv = rows.find((r) => r.package === '@wt/keyv') || rows[0];
+    $('#home-cert').replaceChildren(certificate(keyv) || '');
+
+    $('#home-register').replaceChildren(...rows.map((r, i) => {
+      const w = weakest(r);
+      const states = r.capabilities.map((c) => judged(r.decision, c).state);
+      const tone = r.verdict === 'allow' ? 'issued' : states.includes('block') ? 'blocked' : 'held';
+      const [title, text] = TITLES[r.package] || [r.package, r.expected ? r.expected.why : ''];
+      const b = h('button', { type: 'button', class: 'reg-row', 'aria-label': `${title}, ${r.package} ${r.to}: ${r.verdict === 'allow' ? 'warrant issued' : 'held'}. Open the check.` },
+        h('span', { class: 'reg-no' }, String(i + 1).padStart(2, '0')),
+        h('span', { class: 'reg-what' }, h('strong', {}, title), h('span', {}, text)),
+        h('span', { class: 'reg-pkg' }, r.package, h('small', {}, `${r.from} to ${r.to}`)),
+        w ? h('span', { class: 'reg-ev' }, miniChain(w.have, w.need), h('small', {}, w.need === 99 ? `W${w.have}, not allowable` : `W${w.have} of W${w.need ?? w.have}`)) : h('span', {}),
+        h('span', { class: `reg-stamp ${tone}` }, tone === 'issued' ? 'Issued' : tone === 'blocked' ? 'Held, blocked' : 'Held'));
+      b.addEventListener('click', () => openCheck(r));
+      return h('li', {}, b);
+    }));
+    $('#register-meta').textContent = `Seven updates built like real npm attacks, each with its git history made the way the attack happened. ${STATIC ? 'Recorded' : 'Decided'} ${fmtDate(t.at)}. Open one to read its warrant.`;
+
     const attacks = t.rows.filter((r) => r.expected && r.expected.verdict === 'hold'), held = attacks.filter((r) => r.verdict === 'hold');
     const clean = t.rows.filter((r) => r.expected && r.expected.verdict === 'allow'), allowed = clean.filter((r) => r.verdict === 'allow');
+    $('#home-seal').replaceChildren(rosette(320, { big: `${held.length}/${attacks.length}`, small: 'attacks held', ring: `held before install, ${STATIC ? 'recorded' : 'decided'} ${new Date(t.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}, evidence from git and code review, ` }));
+    $('#home-seal-text').textContent = `Every one of the ${attacks.length} attacks was held before it could install. The ${clean.length === 1 ? 'one change' : `${clean.length} changes`} with an independent review ${allowed.length === clean.length ? (clean.length === 1 ? 'got its warrant' : 'got their warrants') : 'did not all get warrants'}, so honest releases still ship.`;
     const npm = s ? s.checks.filter((c) => !c.package.startsWith('@w')) : [];
-    const fig = (value, label, cls) => h('div', { class: `figure ${cls || ''}` }, h('strong', {}, value), h('span', {}, label));
-    $('#home-figures').replaceChildren(h('div', { class: 'wrap figures-row' },
-      fig(`${good}/${t.rows.length}`, 'test bed updates decided as expected'),
-      npm.length ? fig(String(npm.length), `real npm updates traced (${npm.map((c) => c.package).join(', ')})`) : null,
-      a ? fig(String(a.count), a.ok ? 'ledger entries, hash chain intact' : 'ledger entries, chain BROKEN', a.ok ? 'ok' : 'bad') : null,
-      fig(new Date(t.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), STATIC ? 'recorded by GitHub Actions' : 'last run on this computer')));
-    const order = ['@wt/keyv', '@w2/stats-client', '@w3/stats-client'];
-    const rows = [...t.rows].sort((x, y) => ((order.indexOf(x.package) + 1 || 9) - (order.indexOf(y.package) + 1 || 9)));
-    $('#home-tiles').replaceChildren(...rows.map((r) => {
-      const states = r.capabilities.map((c) => judged(r.decision, c).state);
-      const tone = states.includes('block') ? 'block' : r.verdict === 'hold' ? 'hold' : 'allow';
-      const top = [...r.capabilities].sort((x, y) => SEVERITY[x.kind] - SEVERITY[y.kind])[0];
-      const w = weakest(r);
-      const [title, text] = TITLES[r.package] || [r.package, r.expected ? r.expected.why : ''];
-      const b = h('button', { type: 'button', class: `tile ${tone}`, 'aria-label': `${title}: open the check for ${r.package} ${r.to}` },
-        h('span', { class: 'tile-top' }, h('span', { class: 'tile-pkg' }, r.package), h('span', { class: 'tile-verdict' }, r.verdict === 'allow' ? 'Allowed' : tone === 'block' ? 'Held, part blocked' : 'Held')),
-        h('span', { class: 'tile-title' }, title),
-        h('span', { class: 'tile-text' }, text),
-        h('span', { class: 'tile-foot' }, top ? h('span', { class: 'tile-icon' }, icon(top.kind)) : null, w ? h('span', { class: 'tile-level' }, `Evidence W${w.have}${w.need === 99 ? ', blocked' : w.need !== undefined ? ` of W${w.need}` : ''}`) : null, h('span', { class: 'tile-go' }, icon('arrow'))));
-      b.addEventListener('click', () => openCheck(r));
-      return b;
-    }));
-    $('#home-stat').replaceChildren(
-      h('p', { class: 'big-stat' }, `${held.length} of ${attacks.length}`),
-      h('p', { class: 'big-stat-label' }, 'attacks held before install'),
-      h('p', { class: 'big-stat-text' }, `And ${allowed.length} of ${clean.length} independently reviewed change${clean.length === 1 ? ' was' : 's were'} allowed, so honest releases still ship. ${STATIC ? 'Recorded' : 'Decided'} ${fmtDate(t.at)}, with evidence from ${t.evidence}.`));
+    const good = t.rows.filter((r) => r.ok).length;
+    const facts = [['Test bed', `${good} of ${t.rows.length} decided as expected`]];
+    if (npm.length) facts.push(['Real npm updates', `${npm.length} traced to their GitHub history (${npm.map((c) => c.package).join(', ')})`]);
+    if (a) facts.push(['Ledger', a.ok ? `${a.count} entries, hash chain intact` : `${a.count} entries, chain broken`]);
+    facts.push([STATIC ? 'Recorded by' : 'Run on', STATIC ? `GitHub Actions, ${fmtDate(t.at)}` : `this computer, ${fmtDate(t.at)}`]);
+    $('#home-figures').replaceChildren(...facts.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
   } catch (err) {
-    $('#home-figures').replaceChildren(h('div', { class: 'wrap figures-row' }, h('p', {}, err.message)));
+    $('#home-cert').replaceChildren(h('p', { class: 'empty' }, err.message));
   }
 }
+document.querySelector('.microprint').textContent = 'WARRANT no warrant no install '.repeat(60);
 for (const a of document.querySelectorAll('[data-open]')) {
   a.addEventListener('click', async (e) => {
     e.preventDefault();
@@ -446,7 +528,7 @@ function route() {
     if (a.dataset.view === v) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  document.title = `${{ home: 'Signed isn\u2019t the same as checked', check: 'Check an update', testbed: 'Test bed scenarios', activity: 'Activity', levels: 'How levels work' }[v]}: WARRANT`;
+  document.title = `${{ home: 'No warrant, no install', check: 'Check an update', testbed: 'Test bed scenarios', activity: 'Activity', levels: 'How levels work' }[v]}: WARRANT`;
   clearInterval(refresh);
   if (v === 'home') loadHome();
   if (v === 'testbed') loadTestbed(false);
