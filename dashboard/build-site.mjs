@@ -64,15 +64,18 @@ if (!args.includes('--no-npm')) {
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(path.join(OUT, 'data'), { recursive: true });
 const PUBLIC = path.join(ROOT, 'dashboard', 'public');
+let commit = null;
+try { commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim(); } catch { /* not a checkout */ }
+// Pages lets browsers cache files for 10 minutes: version the links so a deploy never mixes old CSS with new HTML
+const stamp = commit || Date.now().toString(36);
 for (const f of fs.readdirSync(PUBLIC)) {
   let body = fs.readFileSync(path.join(PUBLIC, f));
   if (f === 'index.html') {
-    body = body.toString('utf8').replace('<meta charset="utf-8">', `<meta charset="utf-8">\n  <meta name="warrant-static" content="1">\n  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'">`);
+    body = body.toString('utf8').replace('<meta charset="utf-8">', `<meta charset="utf-8">\n  <meta name="warrant-static" content="1">\n  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'">`)
+      .replace('href="style.css"', `href="style.css?v=${stamp}"`).replace('src="app.js"', `src="app.js?v=${stamp}"`);
   }
   fs.writeFileSync(path.join(OUT, f), body);
 }
-let commit = null;
-try { commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim(); } catch { /* not a checkout */ }
 const data = scrub({ built_at: recordedAt, commit, checks, testbed: tb, activity: activity(600) });
 fs.writeFileSync(path.join(OUT, 'data', 'site.json'), JSON.stringify(data));
 fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
