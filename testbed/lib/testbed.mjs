@@ -17,6 +17,10 @@ export const COMPOSE = path.join(ROOT, 'testbed', 'docker-compose.yml');
 // Read when used, so `run-demo.mjs --lite` can switch it on after import.
 export const isLite = () => process.env.WARRANT_LITE === '1';
 export const LITE = isLite();
+// Seed evidence (seed.json, signed tarballs). The lite and Docker test beds keep their
+// own: they are different registries and forges, so one must never show the other's
+// provenance. A function, because --lite sets WARRANT_LITE after this module loads.
+export const evidenceDir = () => path.join(WARRANT, isLite() ? path.join('lite', 'evidence') : 'evidence');
 export const tar = require('../../shield/lib/tar.js');
 export const npmDoc = require('../../shield/lib/npm.js');
 export const ledger = require('../../ledger/ledger.js');

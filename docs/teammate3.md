@@ -126,7 +126,7 @@ ingests the spool every second. Event types I emit: `runtime.start`,
 `judge.decision` for each decision it loads. JUDGE can log its own decisions
 with `ledger.spool(event)` or `ledger.append(event)`.
 
-**`.warrant/evidence/seed.json`**: per scenario, the repository, commit,
+**`.warrant/evidence/seed.json`** (lite: `.warrant/lite/evidence/seed.json`): per scenario, the repository, commit,
 whether it is on main, the PR and its approvers, signature files, and the
 expected W level. TRACE can test against it. The Gitea repositories
 (`maintainer/*`, `acme-ci/*`) and the registry hold the real history and

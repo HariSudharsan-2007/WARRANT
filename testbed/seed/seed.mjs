@@ -26,15 +26,14 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import {
   ROOT, WARRANT, URLS, ACCOUNTS, LITE, sh, docker, brokerAdmin, http, waitForTestbed, npmLogin,
-  isPublished, publishTarball, packDir, writeJson, sleep, color, verifyBlob,
-} from '../lib/testbed.mjs';
+  isPublished, publishTarball, packDir, writeJson, sleep, color, verifyBlob, evidenceDir } from '../lib/testbed.mjs';
 
 const require = createRequire(import.meta.url);
 const grantTool = require('../../shield/org/grant.js');
 
 process.env.GIT_TERMINAL_PROMPT = '0';
 const PK = p => path.join(ROOT, 'testbed', 'packages', p);
-const EVID = path.join(WARRANT, 'evidence');
+const EVID = evidenceDir();
 const COSIGN_IMAGE = process.env.COSIGN_IMAGE || 'ghcr.io/sigstore/cosign/cosign:v2.4.1';
 const G = ACCOUNTS.gitea;
 const say = (...a) => console.log(color.green('  ✓'), ...a);
@@ -382,7 +381,7 @@ async function main() {
     scenarios: { ...prev.scenarios, ...evidence },
     published: [...prev.published, ...published],
   });
-  console.log(color.bold(`\nSeed complete: ${published.length} tarballs published, evidence in .warrant/evidence/seed.json\n`));
+  console.log(color.bold(`\nSeed complete: ${published.length} tarballs published, evidence in ${path.relative(ROOT, path.join(EVID, 'seed.json'))}\n`));
 }
 
 main().catch(e => { console.error(color.red('✗ seed failed:'), e.message); process.exit(1); });

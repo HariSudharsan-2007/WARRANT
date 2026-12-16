@@ -48,7 +48,8 @@ npm provenance: real npm provenance needs GitHub Actions and the public
 registry. If the cosign image cannot run, the seed signs with a local Ed25519
 key and labels it so in the evidence.
 
-The seed writes `.warrant/evidence/seed.json`: commit, on-main, PR, approvers,
+The seed writes `.warrant/evidence/seed.json` (lite test bed: `.warrant/lite/evidence/seed.json`, kept apart
+so one test bed never shows the other's provenance): commit, on-main, PR, approvers,
 signatures and the expected W level for each scenario. It holds no
 credentials. TRACE and JUDGE can use it as ground truth in tests.
 

@@ -55,6 +55,7 @@ npm test               # runtime gate / ledger / SHIELD, TRACE, then JUDGE polic
 npm run pipeline       # TRACE -> JUDGE over the 7 test bed scenarios, each checked against its expected verdict
 npm run demo:lite      # the whole story without Docker
 make demo              # the whole story on the Docker test bed (Verdaccio, Gitea, broker, tripwire)
+node demo/run-demo.mjs --gitea-evidence   # same, with TRACE reading the published tarballs and Gitea's PRs and reviews
 ```
 
 `make setup`, `make test` and the other `make` targets wrap the same npm scripts; on Windows without `make`, use

@@ -113,6 +113,10 @@ were left as they were.
 does, runs TRACE and then JUDGE (OPA), and checks each verdict and level: 7 of 7 as expected (W2 held, W3 allowed,
 keyv and indexed-btree W2 held, rh-utils W1 held, router-core and color-utils W0 held). The demo uses it by default;
 the fixture decisions are now only a fallback (`--fixtures`). CI runs it.
+On the Docker test bed, `--gitea-evidence` has TRACE read the tarballs from the registry and the PRs, reviews
+and reviewer access from Gitea: 7 of 7 again, and the demo passes 42 of 42 checks either way. The lite and Docker
+test beds now keep separate seed evidence (`.warrant/lite/evidence/` and `.warrant/evidence/`); before, a lite run
+made the Docker demo show lite provenance.
 
 **Teammate 1 items.** Scoped-package crash fixed (`alertFile()`, with a test); `make setup` exists; OPA download
 is cross-platform (`scripts/get-opa.mjs`, checks the published SHA-256; Windows included); the CI-gate comment no

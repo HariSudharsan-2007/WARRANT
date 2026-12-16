@@ -83,8 +83,17 @@ From [`RESULTS-teammate3.md`](RESULTS-teammate3.md):
 ## 4. End to end
 
 `npm run demo:lite` (no Docker) and `make demo` (Docker test bed) run TRACE → JUDGE, then the runtime gate,
-broker, tripwire, both replays and the ledger check, with a check after every step. Latest run (16 Dec 2026, lite
-test bed): **42 of 42 checks passed** in 36 s, TRACE → JUDGE for all 7 updates included (7 s). The Docker test
-bed run recorded on 15 Dec passed 35 of 35 checks; that was before TRACE → JUDGE was added as step 1.
+broker, tripwire, both replays and the ledger check, with a check after every step. Runs on 16 Dec 2026, this laptop:
+
+| Run | Evidence TRACE reads | Checks | Time |
+|---|---|---|---|
+| `make demo`, Docker test bed seeded from scratch | local repositories built like the seed's history | **42 of 42** | 165 s (incl. seeding) |
+| `make demo`, Docker test bed already seeded | same | **42 of 42** | 118 s |
+| `node demo/run-demo.mjs --gitea-evidence`, Docker | the tarballs published to the test bed registry; Gitea clones, PRs, reviews, reviewer access | **42 of 42** | 103 s |
+| `npm run demo:lite`, no Docker, lite test bed seeded from scratch | local repositories | **42 of 42** | 84 s |
+
+TRACE → JUDGE for all 7 updates takes 7–25 s of that (Windows; about 1 s on the Linux CI runner). In the Docker
+runs the headline shows both 1.3.0 tarballs verifying against the same local cosign key, and W3 merged via PR #1,
+approved by `reviewer`.
 
 Tests on 16 Dec 2026: Teammate 3 suites 51 of 51, TRACE 13 of 13, JUDGE 20 of 20 Rego and 15 of 15 Node.

@@ -26,7 +26,7 @@ import { spawnSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import {
   ROOT, WARRANT, COMPOSE, URLS, authKey, sh, http, waitFor, waitForTestbed, brokerAdmin, readJson, writeJson,
-  verifyBlob, tar, ledger, color,
+  verifyBlob, tar, ledger, color, evidenceDir,
 } from '../testbed/lib/testbed.mjs';
 import { enrollMachine, writeApp, npmInstall, run, tagged, gateLines } from '../testbed/lib/machines.mjs';
 import { runIndexedBtree } from '../replays/indexed-btree/run.mjs';
@@ -115,7 +115,7 @@ async function decisions() {
   }
   if (!src) {
     const useGitea = !LITE && flag('--gitea-evidence');
-    section(1, 'TRACE -> JUDGE', `TRACE reads every update's code and its git history (${useGitea ? 'Gitea: clones, PRs and reviews' : 'local git repositories built like the seed, with the reviewed merge as a PR record'}); JUDGE (OPA) decides`);
+    section(1, 'TRACE -> JUDGE', `TRACE reads every update's code and its git history (${useGitea ? 'packages from the test bed registry; Gitea clones, PRs and reviews' : 'local git repositories built like the seed, with the reviewed merge as a PR record'}); JUDGE (OPA) decides`);
     const t0 = Date.now();
     const s = await runPipeline({ out: path.join(WARRANT, 'pipeline'), gitea: useGitea });
     for (const r of s.rows) {
@@ -172,12 +172,12 @@ getStats().then(
 
 async function headline() {
   section(3, 'Headline: two signed updates, same code, same new host', 'stats-client 1.3.0 adds telemetry to localhost:8443; W2 pushed straight to main, W3 merged by a PR a second person approved');
-  const seed = readJson(path.join(WARRANT, 'evidence', 'seed.json'), { scenarios: {} });
+  const seed = readJson(path.join(evidenceDir(), 'seed.json'), { scenarios: {} });
   const sigs = {};
   for (const s of ['w2', 'w3']) {
     const ev = seed.scenarios[`@${s}/stats-client@1.3.0`];
-    if (!ev || !ev.signature) { expect(`signature evidence for @${s}/stats-client@1.3.0`, false); continue; }
-    const base = path.join(WARRANT, 'evidence');
+    if (!ev || !ev.signature) { expect(`signature evidence for @${s}/stats-client@1.3.0`, false, `none in ${path.relative(ROOT, evidenceDir())}: the registry already had the package from an earlier seed; run npm run testbed:reset${LITE ? ' (or delete .warrant/lite)' : ''} and the demo again`); continue; }
+    const base = evidenceDir();
     const tgz = fs.readFileSync(path.join(base, ev.signature.tarball));
     const ok = verifyBlob(tgz, fs.readFileSync(path.join(base, ev.signature.signature), 'utf8'), fs.readFileSync(path.join(base, ev.signature.public_key), 'utf8'));
     const pkument = await http('GET', `${URLS.registry}/@${s}%2fstats-client`);

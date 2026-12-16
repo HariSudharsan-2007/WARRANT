@@ -20,6 +20,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
+import { http, ACCOUNTS } from '../testbed/lib/testbed.mjs';
+
+const { readTgz } = createRequire(import.meta.url)('../shield/lib/tar.js');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PK = (p) => path.join(ROOT, 'testbed', 'packages', p);
@@ -30,6 +34,7 @@ const QUIET = argv.includes('--quiet');
 let OUT = path.resolve(value('--out') || path.join(process.env.WARRANT_HOME || path.join(ROOT, '.warrant'), 'pipeline'));
 const SCOPE = path.join(ROOT, 'testbed', 'fixtures', 'approved-scope.yaml');
 const GIT_URL = process.env.WARRANT_GIT_URL || 'http://localhost:3000';
+const REGISTRY = process.env.WARRANT_REGISTRY_URL || 'http://localhost:4873';
 const say = (...a) => { if (!QUIET) console.log(...a); };
 
 // ---- prerequisites ----
@@ -64,6 +69,26 @@ function snapshot(dir, label) {
   const dst = path.join(OUT, 'packages', label);
   fs.rmSync(dst, { recursive: true, force: true });
   fs.cpSync(dir, dst, { recursive: true, filter: (s) => path.basename(s) !== '.git' });
+  return dst;
+}
+
+// A published tarball from the test bed registry, unpacked (package/ prefix removed).
+async function publishedTarball(name, version, label) {
+  const doc = await http('GET', `${REGISTRY}/${name.replace('/', '%2f')}`);
+  const url = doc.status === 200 && doc.data && doc.data.versions && doc.data.versions[version] && doc.data.versions[version].dist && doc.data.versions[version].dist.tarball;
+  if (!url) throw new Error(`${name}@${version} is not in the test bed registry (status ${doc.status}); run the seed`);
+  const u = new URL(url), r = new URL(REGISTRY);
+  u.protocol = r.protocol; u.host = r.host; // tarball URLs carry the registry's public address
+  const tgz = await http('GET', u.href, { raw: true });
+  if (tgz.status !== 200) throw new Error(`${name}@${version}: tarball download failed (${tgz.status})`);
+  const dst = path.join(OUT, 'published', label);
+  fs.rmSync(dst, { recursive: true, force: true });
+  for (const [entry, data] of readTgz(tgz.buffer)) {
+    const rel = entry.replace(/^[^/]+\//, '');
+    if (!rel || path.isAbsolute(rel) || rel.split(/[\\/]/).includes('..')) continue; // stay inside dst
+    fs.mkdirSync(path.dirname(path.join(dst, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dst, rel), data);
+  }
   return dst;
 }
 
@@ -180,13 +205,17 @@ export async function runPipeline(opts = {}) {
   fs.writeFileSync(prFile, JSON.stringify({ note: 'PR records for the local evidence repositories (no git forge). With --gitea, TRACE reads Gitea instead.', pulls }, null, 2) + '\n');
 
   // with --gitea: evidence from the Docker test bed's forge (clone + PR and review API)
+  // with --gitea: the package contents are the tarballs the seed published to the test
+  // bed registry, and the evidence comes from Gitea (clones + PR and review API)
   if (GITEA) {
     for (const s of scenarios) {
+      s.oldDir = await publishedTarball(s.name, s.from, `${s.repo}-${s.from}`);
+      s.newDir = await publishedTarball(s.name, s.to, `${s.repo}-${s.to}`);
       const clone = path.join(OUT, 'gitea', s.repo);
       fs.rmSync(clone, { recursive: true, force: true });
       execFileSync('git', ['clone', '-q', `${GIT_URL}/${s.owner}/${s.repo}.git`, clone], { stdio: ['ignore', 'pipe', 'pipe'] });
       s.evidenceDir = clone;
-      s.host = { provider: 'gitea', baseUrl: `${GIT_URL}/api/v1`, owner: s.owner, repo: s.repo, token: process.env.GITEA_TOKEN || 'maintainer:Maintainer2026' };
+      s.host = { provider: 'gitea', baseUrl: `${GIT_URL}/api/v1`, owner: s.owner, repo: s.repo, token: process.env.GITEA_TOKEN || `maintainer:${ACCOUNTS.gitea.maintainer.password}` }; // test bed account (testbed/lib/testbed.mjs)
     }
   }
 
@@ -219,7 +248,7 @@ export async function runPipeline(opts = {}) {
   // can see (the tool never touches the token); it stays an organisation decision
   fs.copyFileSync(path.join(ROOT, 'testbed', 'fixtures', 'decisions', 'acme-release-tool-2.0.0.json'), path.join(decisionsDir, 'acme-release-tool-2.0.0.json'));
 
-  const summary = { at: new Date().toISOString(), evidence: GITEA ? 'gitea' : 'local git repositories + PR records', decisions: decisionsDir, ok: rows.every((r) => r.ok),
+  const summary = { at: new Date().toISOString(), evidence: GITEA ? 'Gitea (clones, PRs, reviews) and the tarballs in the test bed registry' : 'local git repositories + PR records', decisions: decisionsDir, ok: rows.every((r) => r.ok),
     scenarios: rows.map(({ key, verdict, level, want, ok, deny }) => ({ key, verdict, level, expected: want, ok, deny: deny.map((x) => `${x.kind} ${x.target} (need ${x.need === 99 ? 'blocked' : 'W' + x.need}, have W${x.have})`) })) };
   fs.writeFileSync(path.join(OUT, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
   return { ...summary, rows };
