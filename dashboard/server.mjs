@@ -1,0 +1,153 @@
+#!/usr/bin/env node
+// WARRANT dashboard: a local web page over the same tools the command line uses.
+//   npm run dashboard            then open http://localhost:7800
+// Listens on 127.0.0.1 only. It runs check-update and the test bed pipeline as child
+// processes and reads the files they and the ledger write; it changes nothing else.
+import fs from 'node:fs';
+import path from 'node:path';
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PUBLIC = path.join(ROOT, 'dashboard', 'public');
+const require = createRequire(import.meta.url);
+const ledger = require('../ledger/ledger.js');
+
+const home = () => process.env.WARRANT_HOME || path.join(ROOT, '.warrant');
+const readJson = (f, d = null) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
+
+// npm package names, versions, and "none" for a new dependency: nothing else reaches a command line
+const NAME = /^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/i;
+const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/;
+
+// ---- child processes (one at a time: they share the test bed and the output folders) ----
+let busy = null;
+function run(label, args, timeoutMs) {
+  if (busy) { const e = new Error(`busy: ${busy}`); e.status = 409; throw e; }
+  busy = label;
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, args, { cwd: ROOT, env: process.env, windowsHide: true });
+    let out = '', err = '';
+    child.stdout.on('data', (c) => { out += c; });
+    child.stderr.on('data', (c) => { err += c; });
+    const timer = setTimeout(() => child.kill(), timeoutMs);
+    child.on('close', (code) => { clearTimeout(timer); busy = null; resolve({ code, out, err }); });
+    child.on('error', (e) => { clearTimeout(timer); busy = null; resolve({ code: 1, out, err: e.message }); });
+  });
+}
+
+async function checkUpdate(body) {
+  const pkg = String(body.package || '').trim(), from = String(body.from || '').trim(), to = String(body.to || '').trim();
+  if (!NAME.test(pkg) || pkg.length > 214) return [400, { error: 'Enter an npm package name, such as @wt/keyv or dotenv.' }];
+  if (!(from === 'none' || VERSION.test(from)) || !VERSION.test(to)) return [400, { error: 'Enter both versions, such as 5.6.0 and 6.0.0 (from can be "none" for a new dependency).' }];
+  const args = [path.join(ROOT, 'pipeline', 'check-update.mjs'), pkg, from, to, '--json'];
+  if (body.approveOld) args.push('--approve-old');
+  if (['testbed', 'npm'].includes(body.registry)) args.push('--registry', body.registry);
+  const r = await run(`checking ${pkg} ${from} -> ${to}`, args, 10 * 60 * 1000);
+  if (r.code !== 0 && r.code !== 2) return [422, { error: (r.err || r.out).trim().split('\n').slice(-3).join('\n') || 'check-update failed' }];
+  let result;
+  try { result = JSON.parse(r.out); } catch { return [500, { error: 'check-update gave no result' }]; }
+  // paths relative to the project: the page may be on a projector, and absolute paths show the user's home folder
+  for (const k of ['trace_file', 'decision_file']) if (result[k]) result[k] = path.relative(ROOT, result[k]) || result[k];
+  return [200, result];
+}
+
+// ---- test bed: the pipeline's last run ----
+const KIND_ORDER = ['install.hook', 'fs.read.secret', 'config.write', 'proc.spawn', 'code.load', 'net.connect'];
+function testbed() {
+  const dir = path.join(home(), 'pipeline');
+  const summary = readJson(path.join(dir, 'summary.json'));
+  if (!summary) return { ran: false };
+  const rows = [];
+  for (const f of fs.existsSync(path.join(dir, 'traces')) ? fs.readdirSync(path.join(dir, 'traces')).filter((x) => x.endsWith('.json')) : []) {
+    const trace = readJson(path.join(dir, 'traces', f));
+    const decision = readJson(path.join(dir, 'decisions', f));
+    if (!trace || !decision) continue;
+    const key = `${trace.package}@${trace.to}`;
+    const s = summary.scenarios.find((x) => x.key === key) || {};
+    rows.push({
+      key, package: trace.package, from: trace.from, to: trace.to, verdict: decision.verdict, pin: decision.pin, hold_until: decision.hold_until,
+      expected: s.expected || null, ok: s.ok ?? null, decision,
+      capabilities: trace.capabilities.filter((c) => c.new).sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind)),
+    });
+  }
+  const order = ['@w2/stats-client', '@w3/stats-client'];
+  rows.sort((a, b) => ((order.indexOf(a.package) + 1 || 9) - (order.indexOf(b.package) + 1 || 9)) || a.key.localeCompare(b.key));
+  return { ran: true, at: summary.at, evidence: summary.evidence, ok: summary.ok, rows };
+}
+
+// ---- activity: the hash-chained ledger ----
+const FILE_LEDGER = () => process.env.WARRANT_LEDGER || path.join(home(), 'ledger.jsonl');
+function activity(limit) {
+  const file = FILE_LEDGER();
+  const v = ledger.verify(file);
+  let entries = [];
+  if (fs.existsSync(file)) {
+    const lines = fs.readFileSync(file, 'utf8').trim().split('\n').filter(Boolean);
+    entries = lines.slice(-limit).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean).reverse();
+  }
+  return { ok: v.ok, count: v.count ?? entries.length, head: v.head ? v.head.hash : null, error: v.ok ? null : `${v.error}${v.line ? ` (line ${v.line})` : ''}`, entries };
+}
+
+// ---- HTTP ----
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const SECURITY = {
+  'content-security-policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store',
+};
+function send(res, status, body, type = 'application/json; charset=utf-8') {
+  res.writeHead(status, { 'content-type': type, ...SECURITY });
+  res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+}
+function readBody(req, max = 16 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => { size += c.length; if (size > max) { reject(Object.assign(new Error('too large'), { status: 413 })); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch { reject(Object.assign(new Error('bad JSON'), { status: 400 })); } });
+    req.on('error', reject);
+  });
+}
+
+export function createServer() {
+  return http.createServer(async (req, res) => {
+    try {
+      // only this machine, by name: stops DNS rebinding from a web page
+      const host = String(req.headers.host || '').replace(/:\d+$/, '');
+      if (!['localhost', '127.0.0.1', '[::1]'].includes(host)) return send(res, 403, { error: 'local use only' });
+      const url = new URL(req.url, 'http://localhost');
+      if (req.method === 'POST') {
+        // a custom header forces a CORS preflight, which this server never answers: other sites cannot post here
+        if (req.headers['x-warrant'] !== '1' || !String(req.headers['content-type'] || '').startsWith('application/json')) return send(res, 403, { error: 'forbidden' });
+        const body = await readBody(req);
+        if (url.pathname === '/api/check') { const [s, b] = await checkUpdate(body); return send(res, s, b); }
+        if (url.pathname === '/api/testbed/run') {
+          const args = [path.join(ROOT, 'pipeline', 'testbed.mjs'), '--quiet', ...(body.gitea ? ['--gitea'] : [])];
+          const r = await run('running TRACE -> JUDGE over the test bed', args, 10 * 60 * 1000);
+          if (r.code !== 0 && !fs.existsSync(path.join(home(), 'pipeline', 'summary.json'))) return send(res, 422, { error: (r.err || r.out).trim().split('\n').slice(-3).join('\n') });
+          return send(res, 200, testbed());
+        }
+        return send(res, 404, { error: 'not found' });
+      }
+      if (req.method !== 'GET') return send(res, 405, { error: 'method not allowed' });
+      if (url.pathname === '/api/testbed') return send(res, 200, testbed());
+      if (url.pathname === '/api/activity') return send(res, 200, activity(Math.min(Number(url.searchParams.get('limit')) || 300, 2000)));
+      if (url.pathname === '/api/status') return send(res, 200, { busy });
+      const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+      if (!/^[a-z0-9-]+\.(html|js|css|svg)$/.test(file)) return send(res, 404, 'not found', 'text/plain');
+      const full = path.join(PUBLIC, file);
+      if (!fs.existsSync(full)) return send(res, 404, 'not found', 'text/plain');
+      return send(res, 200, fs.readFileSync(full), TYPES[path.extname(file)]);
+    } catch (e) {
+      return send(res, e.status || 500, { error: e.status ? e.message : 'internal error' });
+    }
+  });
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  const port = Number(process.env.WARRANT_DASHBOARD_PORT) || 7800;
+  createServer().listen(port, '127.0.0.1', () => console.log(`WARRANT dashboard: http://localhost:${port}  (this machine only; Ctrl+C to stop)`))
+    .on('error', (e) => { console.error(`dashboard: ${e.code === 'EADDRINUSE' ? `port ${port} is in use; set WARRANT_DASHBOARD_PORT` : e.message}`); process.exit(1); });
+}

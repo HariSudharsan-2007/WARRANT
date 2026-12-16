@@ -336,7 +336,13 @@ export async function checkUpdate(argv, { print = console.log } = {}) {
     if (old) notes.push(`${old} of the held capabilities were already in ${from}: ${pkg} is not in the approved scope, so JUDGE judges everything it does. --approve-old approves what ${from} already does and judges only the change.`);
   }
 
-  if (o.json) print(JSON.stringify({ decision: d, trace: tracePath, decision_file: decisionPath, notes }, null, 2));
+  if (o.json) {
+    print(JSON.stringify({
+      package: pkg, from, to, decision: d, facts: Object.fromEntries(facts), notes, release: release.label,
+      capabilities: trace.capabilities.map((c) => ({ ...c, why: explain(c, release.label) })),
+      trace_file: tracePath, decision_file: decisionPath,
+    }, null, 2));
+  }
   else {
     print(`WARRANT check-update  ${pkg}  ${from || '(new dependency)'} -> ${to}`);
     for (const [k, v] of facts) print(`  ${k.padEnd(8)} ${v}`);

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WARRANT: dependency update checks</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to main content</a>
+
+  <header class="masthead">
+    <div class="wrap masthead-row">
+      <a class="brand" href="#check" aria-label="WARRANT home">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 7.4 5.1 13.4 12 15 6.9-1.6 12-7.6 12-15V7L16 2Z" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M10 13h12M10 17.5h12M10 22h7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        <span class="brand-name">WARRANT</span>
+      </a>
+      <span class="brand-service">Dependency update checks</span>
+      <span class="local-badge" title="The server listens on 127.0.0.1">Running on this computer only</span>
+    </div>
+    <nav class="wrap nav" aria-label="Main">
+      <a href="#check" data-view="check">Check an update</a>
+      <a href="#testbed" data-view="testbed">Test bed scenarios</a>
+      <a href="#activity" data-view="activity">Activity</a>
+      <a href="#levels" data-view="levels">How levels work</a>
+    </nav>
+  </header>
+
+  <main id="main" class="wrap" tabindex="-1">
+
+    <!-- Check an update -->
+    <section id="view-check" class="view" aria-labelledby="h-check">
+      <h1 id="h-check">Check a package update</h1>
+      <p class="lede">WARRANT reads both versions of a package, finds what the new version can newly do, and traces every line behind it to its commit and code review. Nothing is installed or run.</p>
+
+      <form id="check-form" class="panel form" novalidate>
+        <div class="fields">
+          <div class="field field-wide">
+            <label for="f-package">Package name</label>
+            <input id="f-package" name="package" autocomplete="off" spellcheck="false" placeholder="@wt/keyv" required>
+          </div>
+          <div class="field">
+            <label for="f-from">Current version</label>
+            <input id="f-from" name="from" autocomplete="off" spellcheck="false" placeholder="5.6.0" required>
+            <p class="hint">Use "none" for a new dependency</p>
+          </div>
+          <div class="field">
+            <label for="f-to">New version</label>
+            <input id="f-to" name="to" autocomplete="off" spellcheck="false" placeholder="6.0.0" required>
+          </div>
+        </div>
+        <div class="fields fields-secondary">
+          <div class="field">
+            <label for="f-registry">Where to get the package</label>
+            <select id="f-registry" name="registry">
+              <option value="auto">Test bed registry if it has it, otherwise public npm</option>
+              <option value="testbed">Test bed registry only</option>
+              <option value="npm">Public npm registry only</option>
+            </select>
+          </div>
+          <div class="check-option">
+            <input type="checkbox" id="f-approve-old" name="approveOld">
+            <label for="f-approve-old">Treat what the current version already does as approved
+              <span class="hint">For a package your approved scope does not list yet: only the change is judged</span></label>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="button" id="check-button">Check update</button>
+          <p class="examples">Examples:
+            <button type="button" class="link" data-example="@w3/stats-client 1.2.0 1.3.0">reviewed telemetry change</button>,
+            <button type="button" class="link" data-example="@wt/keyv 5.6.0 6.0.0">keyv install hook</button>,
+            <button type="button" class="link" data-example="@wt/router-core 1.0.0 1.0.1">code in no commit</button>,
+            <button type="button" class="link" data-example="dotenv 16.4.5 16.4.7 approve">dotenv from npm</button>
+          </p>
+        </div>
+        <div id="check-error" class="alert alert-error" role="alert" hidden></div>
+      </form>
+
+      <div id="check-progress" class="progress" role="status" aria-live="polite" hidden>
+        <div class="progress-bar"><span></span></div>
+        <p id="check-progress-text">Checking. This usually takes 2 to 15 seconds.</p>
+      </div>
+
+      <div id="check-result" aria-live="polite"></div>
+    </section>
+
+    <!-- Test bed -->
+    <section id="view-testbed" class="view" aria-labelledby="h-testbed" hidden>
+      <h1 id="h-testbed">Test bed scenarios</h1>
+      <p class="lede">Seven updates modelled on real npm attacks, each with its git history built the way the attack happened. TRACE and JUDGE decide each one; the expected outcome is shown alongside.</p>
+      <div class="panel toolbar">
+        <button class="button button-secondary" id="testbed-run" type="button">Run TRACE and JUDGE again</button>
+        <div class="check-option">
+          <input type="checkbox" id="testbed-gitea">
+          <label for="testbed-gitea">Read evidence from Gitea and the registry (Docker test bed)</label>
+        </div>
+        <p id="testbed-meta" class="meta"></p>
+      </div>
+      <div id="testbed-error" class="alert alert-error" role="alert" hidden></div>
+      <div id="testbed-list"></div>
+    </section>
+
+    <!-- Activity -->
+    <section id="view-activity" class="view" aria-labelledby="h-activity" hidden>
+      <h1 id="h-activity">Activity</h1>
+      <p class="lede">Every decision, runtime denial, credential request and tripwire alert is written to a hash-chained ledger. Changing or removing an entry breaks the chain.</p>
+      <div id="ledger-status"></div>
+      <div class="panel toolbar">
+        <fieldset class="segmented">
+          <legend class="visually-hidden">Show</legend>
+          <input type="radio" name="activity-filter" id="af-security" value="security" checked><label for="af-security">Security events</label>
+          <input type="radio" name="activity-filter" id="af-all" value="all"><label for="af-all">All events</label>
+        </fieldset>
+        <button class="button button-secondary" id="activity-refresh" type="button">Refresh</button>
+      </div>
+      <ol id="activity-list" class="timeline"></ol>
+    </section>
+
+    <!-- Levels -->
+    <section id="view-levels" class="view" aria-labelledby="h-levels" hidden>
+      <h1 id="h-levels">How evidence levels work</h1>
+      <p class="lede">A signature shows who published a package. It does not show whether anyone checked the code. WARRANT looks at the git history behind every line that gives a package a new capability, and takes the weakest line.</p>
+      <table class="table levels-table">
+        <caption class="visually-hidden">Evidence levels</caption>
+        <thead><tr><th scope="col">Level</th><th scope="col">What the evidence shows</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><span class="lvl">W0</span></th><td>The published line is in no commit at the release. Nobody can have reviewed it.</td></tr>
+          <tr><th scope="row"><span class="lvl">W1</span></th><td>The line is in a commit, but not on the default branch (for example, a tag on an orphan branch).</td></tr>
+          <tr><th scope="row"><span class="lvl">W2</span></th><td>The line is on the default branch, with no independent review.</td></tr>
+          <tr><th scope="row"><span class="lvl">W3</span></th><td>Merged through a pull request approved by a person with write access who is neither the author nor the person who merged it. Bot and AI approvals never count.</td></tr>
+          <tr><th scope="row"><span class="lvl">W4</span></th><td>As W3, and the pull request or changelog names the exact target, such as the host or the hook.</td></tr>
+        </tbody>
+      </table>
+      <h2>What each capability needs</h2>
+      <table class="table">
+        <caption class="visually-hidden">Required levels</caption>
+        <thead><tr><th scope="col">Capability</th><th scope="col">Already in the approved scope</th><th scope="col">New</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Network connection, starting a program, loading code at run time</th><td>W2</td><td>W3</td></tr>
+          <tr><th scope="row">Install hook</th><td>W2</td><td>W4</td></tr>
+          <tr><th scope="row">Reading a secret, writing tool configuration</th><td>W2</td><td>Blocked unless the organisation allows it</td></tr>
+        </tbody>
+      </table>
+      <p>An update that falls short is held: it stays pinned to the current version for 72 hours and every maintainer is alerted, in case one account has been taken over.</p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-row">
+      <p>WARRANT, ActTrident AI Hackathon 2026. Team: Tanay, Hari and Laiba.</p>
+      <p>This page runs on this computer and reads the files WARRANT writes. Checks download packages to read them; they never install or run them.</p>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

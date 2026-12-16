@@ -30,6 +30,9 @@ Optional extra takes (for the backup recording or Q&A, not the 5-minute cut):
 
 ## Live at the finale: updates nobody has seen
 
+The easiest way: `npm run dashboard`, open http://localhost:7800 and use the form (same check, shown as a page). The
+commands below do the same from a terminal.
+
 `npm run check-update -- <package> <from> <to>` runs TRACE and JUDGE on any update and explains each level.
 Try each once on the finale laptop beforehand (the public-registry one needs the network).
 

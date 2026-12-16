@@ -64,6 +64,13 @@ The demo runs against a local test bed on 127.0.0.1: nothing is published to or 
 `npm run bench:trace` and `check-update` on a public package download tarballs (and clone the source) to read
 them; they never install or run them.
 
+### Dashboard
+
+`npm run dashboard`, then open http://localhost:7800. A local web page (this computer only) with four views:
+check an update (the same check as below, with each capability's evidence ladder W0 to W4 and the level JUDGE
+requires), the seven test bed scenarios with a button to run TRACE and JUDGE again, the ledger's activity with the
+hash chain verified, and how the levels work. Plain Node and HTML: nothing to install or build.
+
 ### Any update, one command
 
 ```bash

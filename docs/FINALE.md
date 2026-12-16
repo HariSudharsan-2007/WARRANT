@@ -12,6 +12,8 @@
 
 ## On stage
 
+- Open the dashboard first: `npm run dashboard`, then http://localhost:7800 (full screen, zoom 125% on a projector).
+  Check an update from the form; the Activity view shows the demo's denials and tripwire alerts as they land.
 - Docker: `npm run demo -- --no-up` if the test bed is already up. No Docker: `npm run demo:lite`.
 - Unseen updates: `npm run check-update -- <package> <from> <to>`, recipes in `demo/RECORDING.md` ("Live at the finale").
 - If the network is down: test bed packages and local folders still work; public packages need the network.
