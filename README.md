@@ -163,7 +163,8 @@ Full tables, with how each number was measured: [`bench/RESULTS.md`](bench/RESUL
 - The demo signatures use a local cosign key in the test bed, not npm provenance.
 
 More: [`guard/runtime/README.md`](guard/runtime/README.md), [`shield/README.md`](shield/README.md),
-[`testbed/README.md`](testbed/README.md), [`docs/INTEGRATION-REVIEW.md`](docs/INTEGRATION-REVIEW.md).
+[`testbed/README.md`](testbed/README.md), [`docs/INTEGRATION-REVIEW.md`](docs/INTEGRATION-REVIEW.md),
+[`docs/FINALE.md`](docs/FINALE.md) (checklist and Q&A), [`docs/TRACE-CHANGES.md`](docs/TRACE-CHANGES.md).
 
 ## Team
 

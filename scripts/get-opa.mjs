@@ -29,13 +29,25 @@ if (existsSync(dest) && !process.argv.includes("--force")) {
   console.log(`${path.relative(ROOT, dest)} already present (use --force to replace)`);
 } else {
   const base = `https://github.com/open-policy-agent/opa/releases/download/${VERSION}/${asset}`;
-  const get = async (url) => {
-    const r = await fetch(url, { redirect: "follow" });
+  // about 100 MB on Windows: print progress so a slow network does not look like a hang
+  const get = async (url, progress) => {
+    const r = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(30 * 60 * 1000) });
     if (!r.ok) throw new Error(`HTTP ${r.status} for ${url}`);
-    return Buffer.from(await r.arrayBuffer());
+    const total = Number(r.headers.get("content-length")) || 0;
+    const chunks = [];
+    let got = 0, shown = 0;
+    for await (const c of r.body) {
+      chunks.push(c);
+      got += c.length;
+      if (progress && got - shown >= 10 * 1024 * 1024) {
+        shown = got;
+        console.log(`  ${(got / 1048576).toFixed(0)} MB${total ? ` of ${(total / 1048576).toFixed(0)} MB` : ""}`);
+      }
+    }
+    return Buffer.concat(chunks);
   };
-  console.log(`downloading OPA ${VERSION} (${asset})...`);
-  const [bin, sum] = await Promise.all([get(base), get(`${base}.sha256`)]);
+  console.log(`downloading OPA ${VERSION} (${asset}); no network at the venue? copy bin/${win ? "opa.exe" : "opa"} from a laptop that has it`);
+  const [bin, sum] = await Promise.all([get(base, true), get(`${base}.sha256`)]);
   const want = sum.toString("utf8").trim().split(/\s+/)[0].toLowerCase();
   const got = createHash("sha256").update(bin).digest("hex");
   if (want !== got) {

@@ -117,6 +117,9 @@ On the Docker test bed, `--gitea-evidence` has TRACE read the tarballs from the 
 and reviewer access from Gitea: 7 of 7 again, and the demo passes 42 of 42 checks either way. The lite and Docker
 test beds now keep separate seed evidence (`.warrant/lite/evidence/` and `.warrant/evidence/`); before, a lite run
 made the Docker demo show lite provenance.
+A fresh clone against an already-seeded Docker test bed failed the two headline signature checks (the registry
+volume is shared by every clone, so the seed skipped publishing and wrote no evidence). The seed now rebuilds that
+evidence from the published tarballs; a fresh clone of main passed 42 of 42 on 16 Dec.
 
 **Teammate 1 items.** Scoped-package crash fixed (`alertFile()`, with a test); `make setup` exists; OPA download
 is cross-platform (`scripts/get-opa.mjs`, checks the published SHA-256; Windows included); the CI-gate comment no

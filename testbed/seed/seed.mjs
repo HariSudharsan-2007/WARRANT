@@ -27,6 +27,7 @@ import { createRequire } from 'node:module';
 import {
   ROOT, WARRANT, URLS, ACCOUNTS, LITE, sh, docker, brokerAdmin, http, waitForTestbed, npmLogin,
   isPublished, publishTarball, packDir, writeJson, sleep, color, verifyBlob, evidenceDir } from '../lib/testbed.mjs';
+import { versionManifest, fetchTarball } from '../../pipeline/registry.mjs';
 
 const require = createRequire(import.meta.url);
 const grantTool = require('../../shield/org/grant.js');
@@ -182,6 +183,10 @@ function sign(tarball, label) {
 }
 
 const evidence = {};
+function previousEvidence() {
+  try { const p = JSON.parse(fs.readFileSync(path.join(EVID, 'seed.json'), 'utf8')); return { scenarios: p.scenarios || {}, published: p.published || [] }; }
+  catch { return { scenarios: {}, published: [] }; }
+}
 function record(pkg, version, info) {
   evidence[`${pkg}@${version}`] = { package: pkg, version, ...info, collected_at: new Date().toISOString() };
 }
@@ -190,7 +195,17 @@ function record(pkg, version, info) {
 async function statsClient(scope, tok) {
   const name = `@${scope}/stats-client`;
   const repo = `stats-client-${scope}`;
-  if (await isPublished(name, '1.3.0')) return note(`${name}@1.3.0 already seeded`);
+  if (await isPublished(name, '1.3.0')) {
+    const had = previousEvidence().scenarios[`${name}@1.3.0`];
+    if (had && had.signature && fs.existsSync(path.join(EVID, had.signature.signature))) return note(`${name}@1.3.0 already seeded`);
+    // Published by an earlier seed whose evidence is not here (another checkout of the repo, or .warrant
+    // deleted without a reset; the registry lives in a Docker volume). Rebuild it from what the registry serves.
+    const { buffer } = await fetchTarball(URLS.registry, await versionManifest(URLS.registry, name, '1.3.0'));
+    const sig = sign(buffer, `${scope}-stats-client-1.3.0`);
+    const prov = await provenance('maintainer', repo, 'main');
+    record(name, '1.3.0', { ...prov, signature: sig, expected_level: scope === 'w2' ? 2 : 3, new_capability: 'net.connect localhost:8443 (lib/send.js:14)', rebuilt_from_registry: true });
+    return say(`${name}@1.3.0 already in the registry; signature evidence rebuilt from the published tarball`);
+  }
   await ensureRepo('maintainer', repo, `WARRANT headline (${scope.toUpperCase()})`);
   const work = workdir(repo);
   stage(work, PK('stats-client/1.2.0'));
@@ -371,7 +386,7 @@ async function main() {
   await acmePackages(tok);
   await setupBroker(tok);
 
-  const prev = (() => { try { return JSON.parse(fs.readFileSync(path.join(EVID, 'seed.json'), 'utf8')); } catch { return { scenarios: {}, published: [] }; } })();
+  const prev = previousEvidence();
   writeJson(path.join(EVID, 'seed.json'), {
     note: 'What the seed did. Ground truth for TRACE and JUDGE tests; contains no credentials.',
     seeded_at: new Date().toISOString(),
