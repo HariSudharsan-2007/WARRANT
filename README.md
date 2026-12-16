@@ -2,6 +2,10 @@
 
 **No new capability without independent review.**
 
+**Website:** https://harisudharsan-2007.github.io/WARRANT/ shows the test bed decisions, real npm updates and the
+demo's ledger, all recorded by GitHub Actions running WARRANT on every push to main. To check any package live, run
+`npm run dashboard` (see [Dashboard](#dashboard)).
+
 An npm update can add a capability the old version never had: a new network host, a child process, a
 secret read, an install hook, code loading or a write to IDE or AI-agent config. WARRANT finds each new
 capability in the update's code, traces the lines behind it to their git history, and holds the

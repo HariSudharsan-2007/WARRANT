@@ -6,6 +6,11 @@ Copy the parts the portal asks for. Numbers are from `bench/RESULTS.md`; keep th
 
 **Track:** Software Supply Chain Security & Policy Enforcement
 
+**Links:**
+- Website (results recorded by GitHub Actions on every push): https://harisudharsan-2007.github.io/WARRANT/
+- Source code: https://github.com/HariSudharsan-2007/WARRANT
+- Demo video: (add the link once uploaded)
+
 **One line:** Evidence-based capability holds for npm dependencies: an update may use a new capability only if
 git and code review show that a second person approved it.
 
