@@ -60,13 +60,17 @@ async function main() {
     prMetaPath,
     JSON.stringify(
       {
-        [shaW3]: {
-          pr: 42,
-          pusher: "alice",
-          approvers: ["bob"], // Independent human reviewer -> W3
-          title: "Add secondary endpoint",
-          body: "Adds failover telemetry support.",
-        },
+        pulls: [
+          {
+            number: 42,
+            title: "Add secondary endpoint",
+            body: "Adds failover telemetry support.",
+            author: "alice",
+            merged_by: "alice",
+            commits: [shaW3],
+            approvers: [{ login: "bob", kind: "human", write: true }], // independent human reviewer with write access -> W3
+          },
+        ],
       },
       null,
       2

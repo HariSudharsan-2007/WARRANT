@@ -1,10 +1,14 @@
 {
   "name": "trace",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "WARRANT TRACE: capability extraction and per-line git evidence (W0-W4) for npm updates",
+  "main": "index.ts",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "trace": "tsx index.ts",
+    "test": "tsc --noEmit -p . && node --import tsx --test \"test/*.test.ts\"",
+    "fixtures": "tsx run-fixtures.ts",
+    "bench": "tsx bench.ts 50",
+    "typecheck": "tsc --noEmit -p ."
   },
   "keywords": [],
   "type": "commonjs",

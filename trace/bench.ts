@@ -7,7 +7,8 @@ import { diffCapabilities } from "./diff";
 
 const CACHE_DIR = path.join(__dirname, ".cache");
 const TMP_EXTRACT = path.join(__dirname, ".bench-tmp");
-const RESULTS_PATH = path.join(__dirname, "..", "bench", "RESULTS.md");
+const RESULTS_MD = path.join(__dirname, "..", "bench", "RESULTS-trace.md");
+const RESULTS_JSON = path.join(__dirname, "..", "bench", "trace-bench.json");
 
 // Top popular npm packages to test real-world release diffs
 const TOP_PACKAGES = [
@@ -63,7 +64,8 @@ async function fetchCachedJson(url: string, cacheKey: string): Promise<any> {
   if (fs.existsSync(cacheFile)) {
     return JSON.parse(fs.readFileSync(cacheFile, "utf-8"));
   }
-  const res = await fetch(url);
+  // abbreviated metadata: versions and tarball URLs only (full documents can be tens of MB)
+  const res = await fetch(url, { headers: { Accept: "application/vnd.npm.install-v1+json" } });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   const data = await res.json();
   fs.mkdirSync(CACHE_DIR, { recursive: true });
@@ -91,128 +93,121 @@ function percentile(sorted: number[], p: number): number {
 }
 
 async function main() {
-  const pkgLimit = Number(process.argv[2] || 25); // Default 25 packages x 5 releases = 100 diffs; pass 50 for full 50
+  const pkgLimit = Number(process.argv[2] || 50);
   const selected = TOP_PACKAGES.slice(0, pkgLimit);
-
-  console.log(`Running WARRANT TRACE benchmark on ${selected.length} npm packages (last 5 releases each)...`);
+  console.log(`TRACE benchmark: ${selected.length} npm packages, last 5 releases of the latest major each (static reading only, nothing is installed or run)`);
 
   let totalUpdates = 0;
   let updatesWithNewCaps = 0;
-  let updatesZeroNewCaps = 0;
+  const failed: string[] = [];
   const latenciesMs: number[] = [];
-  const flaggedExamples: string[] = [];
+  const byKind: Record<string, number> = {};
+  const flagged: { pkg: string; from: string; to: string; caps: string[] }[] = [];
+  // what the extractor sees in the newest version of each package (shows it is not blind)
+  const present = new Map<string, { kind: string; target: string }[]>();
 
   for (const pkg of selected) {
     try {
       const safeName = pkg.replace("/", "__");
       const meta = await fetchCachedJson(`https://registry.npmjs.org/${pkg}`, `meta-${safeName}`);
       const allVersions = Object.keys(meta.versions || {})
-  .filter((v) => /^\d+\.\d+\.\d+$/.test(v))
-  .sort((a, b) => {
-    const pa = a.split(".").map(Number);
-    const pb = b.split(".").map(Number);
-    return pa[0] - pb[0] || pa[1] - pb[1] || pa[2] - pb[2];
-  });
-const latestMajor = allVersions[allVersions.length - 1]?.split(".")[0];
-const recent = allVersions.filter((v) => v.startsWith(`${latestMajor}.`)).slice(-5); // last 5 releases -> up to 4 version diffs per package // stable releases
-       // last 5 releases -> up to 4 version diffs per package
+        .filter((v) => /^\d+\.\d+\.\d+$/.test(v))
+        .sort((a, b) => {
+          const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
+          return pa[0] - pb[0] || pa[1] - pb[1] || pa[2] - pb[2];
+        });
+      const latestMajor = allVersions[allVersions.length - 1]?.split(".")[0];
+      const recent = allVersions.filter((v) => v.startsWith(`${latestMajor}.`)).slice(-5); // up to 4 updates per package
       if (recent.length < 2) continue;
 
       for (let i = 1; i < recent.length; i++) {
-        const vOld = recent[i - 1];
-        const vNew = recent[i];
-        const tarOldUrl = meta.versions[vOld]?.dist?.tarball;
-        const tarNewUrl = meta.versions[vNew]?.dist?.tarball;
+        const vOld = recent[i - 1], vNew = recent[i];
+        const tarOldUrl = meta.versions[vOld]?.dist?.tarball, tarNewUrl = meta.versions[vNew]?.dist?.tarball;
         if (!tarOldUrl || !tarNewUrl) continue;
-
         const bufOld = await fetchCachedBuffer(tarOldUrl, `tgz-${safeName}-${vOld}`);
         const bufNew = await fetchCachedBuffer(tarNewUrl, `tgz-${safeName}-${vNew}`);
-
         fs.rmSync(TMP_EXTRACT, { recursive: true, force: true });
-        const dirOld = path.join(TMP_EXTRACT, "old");
-        const dirNew = path.join(TMP_EXTRACT, "new");
+        const dirOld = path.join(TMP_EXTRACT, "old"), dirNew = path.join(TMP_EXTRACT, "new");
         extractTgz(bufOld, dirOld);
         extractTgz(bufNew, dirNew);
 
-        // Time AST extraction + capability diff
         const t0 = performance.now();
-        const oldCaps = extractCapabilities(dirOld);
-        const newCaps = extractCapabilities(dirNew);
-        const diffed = diffCapabilities(pkg, oldCaps, newCaps);
-        const elapsed = performance.now() - t0;
-
-        latenciesMs.push(elapsed);
+        const diffed = diffCapabilities(pkg, extractCapabilities(dirOld), extractCapabilities(dirNew));
+        latenciesMs.push(performance.now() - t0);
         totalUpdates++;
 
-        const newlyAdded = diffed.filter((c) => c.new);
-        if (newlyAdded.length === 0) {
-          updatesZeroNewCaps++;
-        } else {
+        present.set(pkg, diffed.map((c) => ({ kind: c.kind, target: c.target })));
+        const added = [...new Set(diffed.filter((c) => c.new).map((c) => `${c.kind} ${c.target}`))];
+        if (added.length) {
           updatesWithNewCaps++;
-          if (flaggedExamples.length < 8) {
-            flaggedExamples.push(
-              `- \`${pkg}\` (${vOld} → ${vNew}): ${Array.from(new Set(newlyAdded.map((c) => `\`${c.kind}\` (${c.target})`))).join(", ")}`
-            );
-          }
+          for (const k of new Set(diffed.filter((c) => c.new).map((c) => c.kind))) byKind[k] = (byKind[k] ?? 0) + 1;
+          flagged.push({ pkg, from: vOld, to: vNew, caps: added });
         }
       }
       process.stdout.write(".");
-    } catch {
+    } catch (e: any) {
+      failed.push(`${pkg} (${String(e?.message ?? e).slice(0, 80)})`);
       process.stdout.write("x");
     }
   }
-
   console.log("\n");
   fs.rmSync(TMP_EXTRACT, { recursive: true, force: true });
 
   latenciesMs.sort((a, b) => a - b);
-  const medianMs = percentile(latenciesMs, 50);
-  const p95Ms = percentile(latenciesMs, 95);
-  const flagRatePer100 = totalUpdates > 0 ? Number(((updatesWithNewCaps / totalUpdates) * 100).toFixed(2)) : 0;
+  const seen = { packages_with_capabilities: 0, sites: 0, resolved: 0, dynamic: 0, by_kind: {} as Record<string, number>, packages_by_kind: {} as Record<string, number> };
+  for (const caps of present.values()) {
+    if (caps.length) seen.packages_with_capabilities++;
+    for (const c of caps) {
+      seen.sites++;
+      if (c.target === "dynamic") seen.dynamic++;
+      else seen.resolved++;
+      seen.by_kind[c.kind] = (seen.by_kind[c.kind] ?? 0) + 1;
+    }
+    for (const k of new Set(caps.map((c) => c.kind))) seen.packages_by_kind[k] = (seen.packages_by_kind[k] ?? 0) + 1;
+  }
+  const kindsLine = Object.entries(seen.packages_by_kind).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ");
+  const result = {
+    measured_at: new Date().toISOString(),
+    packages_requested: selected.length,
+    packages_failed: failed,
+    updates: totalUpdates,
+    updates_with_new_capabilities: updatesWithNewCaps,
+    updates_with_no_new_capabilities: totalUpdates - updatesWithNewCaps,
+    per_100_updates: totalUpdates ? Number(((updatesWithNewCaps / totalUpdates) * 100).toFixed(2)) : 0,
+    updates_by_kind: byKind,
+    median_ms: percentile(latenciesMs, 50),
+    p95_ms: percentile(latenciesMs, 95),
+    newest_versions: { packages: present.size, ...seen },
+    flagged,
+  };
+  console.table([{ updates: result.updates, flagged: result.updates_with_new_capabilities, per100: result.per_100_updates, medianMs: result.median_ms, p95Ms: result.p95_ms, failed: failed.length }]);
 
-  console.table([
-    {
-      packagesTested: selected.length,
-      updatesDiffed: totalUpdates,
-      autoPassedNoNewCaps: updatesZeroNewCaps,
-      newCapabilityUpdates: updatesWithNewCaps,
-      unfilteredFlagRatePer100: flagRatePer100,
-      medianTraceMs: medianMs,
-      p95TraceMs: p95Ms,
-    },
-  ]);
+  fs.mkdirSync(path.dirname(RESULTS_JSON), { recursive: true });
+  fs.writeFileSync(RESULTS_JSON, JSON.stringify(result, null, 2) + "\n");
+  const md = `# TRACE benchmark (Teammate 2)
 
-  // Write bench/RESULTS.md
-  fs.mkdirSync(path.dirname(RESULTS_PATH), { recursive: true });
-  const md = `# WARRANT Benchmark & Evaluation Results
+Generated by \`npm run bench:trace\` (trace/bench.ts) on ${result.measured_at.slice(0, 10)}. Raw numbers: \`bench/trace-bench.json\`.
 
-## 1. TRACE Capability Diff & Interventions Metric (Teammate 2)
+- **Dataset:** ${selected.length} popular npm packages, last 5 releases of each package's latest major: **${totalUpdates} consecutive updates** from the ${present.size} packages with at least two such releases (${failed.length} package(s) could not be read${failed.length ? `: ${failed.join("; ")}` : ""}).
+- **Updates that add no new capability:** ${result.updates_with_no_new_capabilities} of ${totalUpdates}. JUDGE needs only default-branch evidence (W2) for these.
+- **Updates that add at least one new capability:** ${updatesWithNewCaps} of ${totalUpdates} (**${result.per_100_updates} per 100 updates**). Each needs W3 (an independent reviewed PR) or W4; ones that have it pass without a manual review.
+- **By kind (updates):** ${Object.entries(byKind).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}.
+- **What TRACE sees in the newest version of each package** (capabilities that are there, new or not): ${seen.packages_with_capabilities} of ${present.size} packages have at least one; ${seen.sites} capability sites, ${seen.resolved} with a resolved target and ${seen.dynamic} \`dynamic\`. Packages by kind: ${kindsLine || "none"}.
+- **TRACE time (AST extraction + capability diff, both versions):** median ${result.median_ms} ms, p95 ${result.p95_ms} ms per update.
 
-- **Dataset:** ${selected.length} popular npm packages × last 5 stable releases (${totalUpdates} consecutive version updates evaluated)
-- **Updates with zero new capabilities (inherited automatically):** ${updatesZeroNewCaps} / ${totalUpdates}
-- **Updates introducing new capabilities (sent to W0–W4 review check):** ${updatesWithNewCaps} / ${totalUpdates} (${flagRatePer100} per 100 updates before W3/W4 PR auto-approval)
-- **Target comparison:** Deck target is **< 5 manual reviews per 100 updates** once reviewed PRs (W3/W4) auto-pass.
+What this measures: static reading of the published tarballs only. Secret reads count only for credential-like
+environment names (the runtime gate's list) and known secret files; NODE_ENV, TZ and similar are not capabilities.
+Targets that cannot be worked out statically show as \`dynamic\`; a new call site with a dynamic target still counts as new.
+This run does not look up git evidence, so it says how often a review would be needed, not how many updates already have one.
 
-### Sample Capability Changes Detected Across Real Releases
-${flaggedExamples.length > 0 ? flaggedExamples.join("\n") : "- None detected in sampled releases."}
+### Updates with new capabilities
 
-## 2. TRACE Static Analysis Overhead (Teammate 2)
-
-- **Median AST extraction + capability diff latency:** ${medianMs} ms per package update
-- **p95 AST extraction + capability diff latency:** ${p95Ms} ms per package update
-
-## 3. Policy, AI Non-Escalation & Runtime Security (Teammates 1 & 3)
-
-| Metric | Target | Result |
+| Package | Update | New capabilities |
 | :--- | :--- | :--- |
-| Unwarranted credential requests denied (SHIELD broker) | 100% denied | _Fill from Teammate 3 broker test_ |
-| Real secrets stolen in worm replay (SHIELD decoy/tripwire) | 0 secrets | _Fill from Teammate 3 worm replay_ |
-| AI proposer fuzz test (hostile prompts raising W-level) | 0 escalations | _Fill from Teammate 1 Rego/fuzz test_ |
-| Runtime egress hook overhead | < 5% | _Fill from Teammate 3 runtime test_ |
+${flagged.map((f) => `| ${f.pkg} | ${f.from} → ${f.to} | ${f.caps.slice(0, 6).map((c) => `\`${c}\``).join(", ")}${f.caps.length > 6 ? `, +${f.caps.length - 6} more` : ""} |`).join("\n") || "| none | | |"}
 `;
-
-  fs.writeFileSync(RESULTS_PATH, md, "utf-8");
-  console.log(`Saved benchmark report to ${RESULTS_PATH}`);
+  fs.writeFileSync(RESULTS_MD, md);
+  console.log(`Saved ${path.relative(process.cwd(), RESULTS_MD)} and ${path.relative(process.cwd(), RESULTS_JSON)}`);
 }
 
 main();

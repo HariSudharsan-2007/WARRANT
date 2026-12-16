@@ -93,7 +93,7 @@ function createTripwire({ routes, brokerUrl, key, quiet = false, cacheMs = 60000
       }
       stats.passed++;
       const headers = { ...endToEnd(req.headers), 'x-forwarded-host': req.headers.host || '', 'x-forwarded-proto': 'http' };
-      const preq = http.request({ hostname: up.hostname, port: up.port || 80, path: req.url, method: req.method, headers }, pres => {
+      const preq = http.request({ hostname: up.hostname, port: up.port || 80, path: req.url, method: req.method, headers, agent: false }, pres => { // new connection each time (see shield/lib/util.js)
         res.writeHead(pres.statusCode, endToEnd(pres.headers));
         pres.pipe(res);
       });

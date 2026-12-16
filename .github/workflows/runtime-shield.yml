@@ -1,6 +1,6 @@
 # Teammate 3: runtime gate (attribution), ledger and SHIELD tests, plus the
-# whole demo on the Docker-free lite test bed. The full demo (Docker test bed)
-# runs on manual dispatch.
+# whole demo (TRACE -> JUDGE -> runtime gate and broker) on the Docker-free lite
+# test bed. The full demo (Docker test bed) runs on manual dispatch.
 name: runtime-shield
 
 on:
@@ -35,6 +35,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: OPA, JUDGE and TRACE packages (install scripts off)
+        run: npm run setup
       - run: npm run demo:lite
       - name: keep the results
         if: always()
@@ -56,6 +58,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: OPA, JUDGE and TRACE packages (install scripts off)
+        run: npm run setup
       - run: make demo
       - name: keep the results
         if: always()

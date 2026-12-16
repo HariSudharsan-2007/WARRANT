@@ -1,0 +1,32 @@
+{
+  "measured_at": "2026-12-16T07:47:07.004Z",
+  "packages_requested": 50,
+  "packages_failed": [],
+  "updates": 151,
+  "updates_with_new_capabilities": 0,
+  "updates_with_no_new_capabilities": 151,
+  "per_100_updates": 0,
+  "updates_by_kind": {},
+  "median_ms": 101.33,
+  "p95_ms": 1896.41,
+  "newest_versions": {
+    "packages": 44,
+    "packages_with_capabilities": 11,
+    "sites": 27,
+    "resolved": 10,
+    "dynamic": 17,
+    "by_kind": {
+      "fs.read.secret": 6,
+      "proc.spawn": 9,
+      "code.load": 2,
+      "net.connect": 10
+    },
+    "packages_by_kind": {
+      "fs.read.secret": 5,
+      "proc.spawn": 3,
+      "code.load": 2,
+      "net.connect": 3
+    }
+  },
+  "flagged": []
+}

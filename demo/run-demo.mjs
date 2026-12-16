@@ -2,7 +2,7 @@
 // make demo: brings up the local test bed, seeds it, and walks through the
 // WARRANT story end to end, checking every outcome as it goes:
 //
-//   1. JUDGE decisions          (team pipeline output, or the fixtures)
+//   1. TRACE -> JUDGE           every test bed update traced (code + git evidence) and judged by OPA
 //   2. machines                 (decoys planted, real credentials only in the broker)
 //   3. headline                 W2 vs W3 stats-client 1.3.0, same code, same signing key
 //   4. keyv end to end          install hook held; if it runs anyway, the runtime gate stops it;
@@ -14,7 +14,8 @@
 //   8. ledger                   hash chain verified against the broker checkpoint
 //
 // Flags: --quick (skip the two replays), --no-up (test bed already running),
-//        --decisions <dir> (use JUDGE output from another directory),
+//        --decisions <dir> (use JUDGE output from another directory), --fixtures (hand-written
+//        stand-ins instead of TRACE -> JUDGE), --gitea-evidence (Docker only: TRACE asks Gitea),
 //        --lite (no Docker: plain Node test bed without a git forge, see testbed/lite).
 // Also: WARRANT_LITE=1 has the same effect as --lite.
 // Talks only to the local test bed. Exit code 0 only if every check passed.
@@ -30,6 +31,7 @@ import {
 import { enrollMachine, writeApp, npmInstall, run, tagged, gateLines } from '../testbed/lib/machines.mjs';
 import { runIndexedBtree } from '../replays/indexed-btree/run.mjs';
 import { runWorm } from '../replays/worm/run.mjs';
+import { runPipeline } from '../pipeline/testbed.mjs';
 
 const require = createRequire(import.meta.url);
 const grantTool = require('../shield/org/grant.js');
@@ -100,10 +102,34 @@ async function testbed() {
 }
 
 // ---- 1. decisions ------------------------------------------------------------------
-function decisions() {
-  const src = value('--decisions') || path.join(ROOT, 'testbed', 'fixtures', 'decisions');
-  const label = value('--decisions') ? `JUDGE output (${src})` : 'fixtures (testbed/fixtures/decisions, stand-ins for JUDGE output)';
-  section(1, 'JUDGE decisions', `source: ${label}`);
+// Default: TRACE reads each update's code and git history, JUDGE (OPA) decides.
+// --decisions <dir>: JUDGE output made elsewhere. --fixtures: the hand-written stand-ins.
+async function decisions() {
+  let src = value('--decisions');
+  let label = src ? `JUDGE output (${src})` : null;
+  let source = 'judge';
+  if (!src && flag('--fixtures')) {
+    src = path.join(ROOT, 'testbed', 'fixtures', 'decisions');
+    label = 'fixtures (testbed/fixtures/decisions, hand-written stand-ins for JUDGE output)';
+    source = 'fixture';
+  }
+  if (!src) {
+    const useGitea = !LITE && flag('--gitea-evidence');
+    section(1, 'TRACE -> JUDGE', `TRACE reads every update's code and its git history (${useGitea ? 'Gitea: clones, PRs and reviews' : 'local git repositories built like the seed, with the reviewed merge as a PR record'}); JUDGE (OPA) decides`);
+    const t0 = Date.now();
+    const s = await runPipeline({ out: path.join(WARRANT, 'pipeline'), gitea: useGitea });
+    for (const r of s.rows) {
+      const added = r.added.map(c => `${c.kind} ${c.target}`);
+      expect(`${r.key.padEnd(26)} ${r.verdict.padEnd(5)} new capabilities at W${r.level ?? '-'}`, r.ok,
+        `${r.want ? r.want.why : 'no expectation'}${added.length ? `; ${added.slice(0, 3).join(', ')}${added.length > 3 ? `, +${added.length - 3} more` : ''}` : ''}`);
+    }
+    info(`TRACE + JUDGE took ${Math.round((Date.now() - t0) / 1000)} s; traces and decisions in ${path.relative(ROOT, path.join(WARRANT, 'pipeline'))}`);
+    info('@acme/release-tool@2.0.0: the broker credential grant is an organisation decision (fixture); TRACE has nothing to read for it');
+    src = s.decisions;
+    label = 'TRACE -> JUDGE pipeline (.warrant/pipeline/decisions)';
+  } else {
+    section(1, 'JUDGE decisions', `source: ${label}`);
+  }
   const dst = path.join(WARRANT, 'decisions');
   fs.rmSync(dst, { recursive: true, force: true });
   fs.mkdirSync(dst, { recursive: true });
@@ -115,11 +141,12 @@ function decisions() {
   const scopeSrc = value('--scope') || path.join(ROOT, 'testbed', 'fixtures', 'approved-scope.yaml');
   fs.copyFileSync(scopeSrc, path.join(WARRANT, 'approved-scope.yaml'));
   for (const d of all) {
-    ledger.spool({ type: 'judge.decision', source: value('--decisions') ? 'judge' : 'fixture', package: d.package, version: d.version, verdict: d.verdict, allow: (d.allow || []).length, deny: (d.deny || []).length, pin: d.pin || null }, { dir: SPOOL });
-    const denied = (d.deny || []).map(x => `${x.kind} ${x.target} (need W${x.need}, have W${x.have})`).join('; ');
+    ledger.spool({ type: 'judge.decision', source: d.package === '@acme/release-tool' && !value('--decisions') ? 'fixture' : source, package: d.package, version: d.version, verdict: d.verdict, allow: (d.allow || []).length, deny: (d.deny || []).length, pin: d.pin || null }, { dir: SPOOL });
+    const denied = (d.deny || []).map(x => `${x.kind} ${x.target} (${x.need === 99 ? `blocked: ${x.why || 'not allowlisted'}` : `need W${x.need}`}, have W${x.have})`).join('; ');
     const verdict = d.verdict === 'allow' ? green(d.verdict) : yellow(d.verdict);
     info(`${`${d.package}@${d.version}`.padEnd(28)} ${verdict.padEnd(14)} ${denied ? dim(denied) : ''}`);
   }
+  info(`source: ${label}`);
   expect(`${all.length} decisions loaded for the runtime gate and the broker`, all.length > 0);
 }
 
@@ -164,7 +191,7 @@ async function headline() {
       `${sigs.w2.signer === 'cosign' ? 'signed with a local cosign key in the test bed' : sigs.w2.signer}`);
     expect('the registry serves exactly the signed tarballs', sigs.w2.same && sigs.w3.same);
     if (sigs.w3.pr) info(`provenance: W2 commit on main, no PR; W3 merged via PR #${sigs.w3.pr.number}, approved by ${sigs.w3.pr.approvers.join(', ')}`);
-    else info(dim('provenance: lite test bed has no git forge; W2/W3 levels come from the decisions'));
+    else info(dim('provenance: lite test bed has no git forge; the W2/W3 levels come from TRACE over local repositories (step 1)'));
     info(dim('a signature says who published; it cannot tell these two apart'));
   }
   for (const s of ['w2', 'w3']) {
@@ -329,7 +356,7 @@ async function main() {
   const started = Date.now();
   try {
     await testbed();
-    decisions();
+    await decisions();
     machines();
     await headline();
     await keyv();

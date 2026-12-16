@@ -105,6 +105,12 @@ async function main() {
     add('PASS', 'Docker', 'skipped (--lite: no Docker needed)');
   }
 
+  // TRACE + JUDGE (step 1 of the demo)
+  const { missing } = await import('../pipeline/testbed.mjs');
+  const need = missing();
+  if (!need.length) PASS('Setup', 'TRACE and JUDGE packages, OPA present');
+  else FAIL('Setup', `missing ${need.join('; ')}. Run: make setup (or npm run setup)`);
+
   // Report
   console.log(paint('b', `\nWARRANT demo preflight${LITE ? ' (lite)' : ''}`));
   const mark = { PASS: paint('g', 'PASS'), WARN: paint('y', 'WARN'), FAIL: paint('r', 'FAIL') };

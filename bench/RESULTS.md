@@ -1,27 +1,90 @@
-# WARRANT Benchmark & Evaluation Results
+# WARRANT results
 
-## 1. TRACE Capability Diff & Interventions Metric (Teammate 2)
+Every number here comes from a run in this repository. Detailed tables:
+[`RESULTS-trace.md`](RESULTS-trace.md) and [`trace-bench.json`](trace-bench.json) (TRACE benchmark),
+[`RESULTS-teammate3.md`](RESULTS-teammate3.md) (runtime gate, SHIELD, replays, overhead).
+Machine for the numbers below unless stated: Windows 11, Intel Core Ultra 7 155U, Node 22.22.
 
-- **Dataset:** 50 popular npm packages × last 5 stable releases (151 consecutive version updates evaluated)
-- **Updates with zero new capabilities (inherited automatically):** 148 / 151
-- **Updates introducing new capabilities (sent to W0–W4 review check):** 3 / 151 (1.99 per 100 updates before W3/W4 PR auto-approval)
-- **Target comparison:** Deck target is **< 5 manual reviews per 100 updates** once reviewed PRs (W3/W4) auto-pass.
-
-### Sample Capability Changes Detected Across Real Releases
-- `date-fns` (4.1.0 → 4.2.0): `fs.read.secret` (process.env.TZ)
-- `morgan` (1.11.0 → 1.12.0): `fs.read.secret` (process.env.NO_COLOR)
-- `execa` (10.1.0 → 10.1.1): `fs.read.secret` (process.env.FORCE_COLOR)
-
-## 2. TRACE Static Analysis Overhead (Teammate 2)
-
-- **Median AST extraction + capability diff latency:** 71.41 ms per package update
-- **p95 AST extraction + capability diff latency:** 934.27 ms per package update
-
-## 3. Policy, AI Non-Escalation & Runtime Security (Teammates 1 & 3)
+## Summary
 
 | Metric | Target | Result |
-| :--- | :--- | :--- |
-| Unwarranted credential requests denied (SHIELD broker) | 100% denied | _Fill from Teammate 3 broker test_ |
-| Real secrets stolen in worm replay (SHIELD decoy/tripwire) | 0 secrets | _Fill from Teammate 3 worm replay_ |
-| AI proposer fuzz test (hostile prompts raising W-level) | 0 escalations | _Fill from Teammate 1 Rego/fuzz test_ |
-| Runtime egress hook overhead | < 5% | _Fill from Teammate 3 runtime test_ |
+|---|---|---|
+| Test bed updates judged correctly by TRACE → JUDGE (`npm run pipeline`) | all | **7 of 7** (W2 held, W3 allowed; keyv, indexed-btree, router-core, rh-utils, color-utils held at W0–W2) |
+| Real updates that add a new capability (50 popular packages, 151 updates) | < 5 manual reviews per 100 updates | **0 of 151**: no update needed more than default-branch evidence |
+| TRACE time per update (extraction + diff, both versions) | — | median **101 ms**, p95 **1.9 s** |
+| AI non-escalation: AI-added claims (W4 claims, AI/bot approvers with write access, "safe" notes) on random traces | 0 decisions changed | **0 of 150** changed |
+| Unwarranted credential requests denied by the SHIELD broker | 100% | **15 of 15** |
+| Real secrets stolen in the worm replay on WARRANT machines | 0 | **0** (baseline machine without WARRANT: 1) |
+| Runtime gate overhead | measured, see below | HTTP +0.72 ms per request, timers +36 µs per callback, fs and env reads within noise, startup +96 ms |
+
+## 1. TRACE (Teammate 2)
+
+**Test bed.** For each scenario TRACE reads both versions' code and the git history behind every line of each
+capability; JUDGE then decides. Output: `.warrant/pipeline/` (traces, decisions, `summary.json`).
+
+| Update | New capabilities TRACE found | Evidence | Verdict |
+|---|---|---|---|
+| `@w2/stats-client` 1.3.0 | `net.connect localhost:8443` (`lib/send.js:14`, host defined on line 6) | W2: pushed to main | hold |
+| `@w3/stats-client` 1.3.0 | same | W3: PR approved by an independent reviewer with write access | allow |
+| `@wt/keyv` 6.0.0 | preinstall hook, `.npmrc`, `.claude/settings.json`, `.vscode/tasks.json`, `env:*`, `localhost:9443`, one unresolved host | W2 | hold |
+| `@wt/indexed-btree` 1.0.1 | `localhost:9443` via `setTimeout(fetch, 0, url)` | W2 | hold |
+| `@wt/router-core` 1.0.1 | `~/.npmrc`, `localhost:9443` | W0: in no commit | hold |
+| `@wt/rh-utils` 2.1.0 | postinstall hook, `env:*`, `localhost:9443` | W1: commit reachable only by a tag | hold |
+| `@wt/color-utils` 1.0.1 | postinstall hook, `NPM_TOKEN`, `GITHUB_TOKEN`, AWS keys, `~/.npmrc`, `.npmrc`, `~/.git-credentials`, `~/.aws/credentials`, one unresolved host | W0 | hold |
+
+**Real packages** (`npm run bench:trace`, run 16 Dec 2026). The last 5 releases of the latest major of 50 popular
+packages gave 151 consecutive updates (from the 44 packages that had at least two such releases). TRACE only reads
+the published tarballs; nothing is installed or run.
+
+- **0 of 151 updates add a capability** the previous release did not have, so none would need more than
+  default-branch evidence (W2), and none would need a manual review.
+- TRACE does see capabilities in these packages, unchanged between releases: 27 capability sites in 11 of the 44
+  packages (network in axios, node-fetch and ws; child processes in 3 packages; secret reads, files or
+  credential-like environment variables, in 5; code loading in 2). 10 have a resolved target, 17 are `dynamic`.
+- What changed from the earlier draft of this benchmark (3 of 151 flagged): those 3 were reads of `TZ`, `NO_COLOR`
+  and `FORCE_COLOR`, which are not secrets. TRACE now counts only credential-like environment names. Two more fixes
+  came out of the benchmark: the extractor crashed on 5 packages (names such as `constructor` looked up on plain
+  objects), and an unresolved `spawn` call that dotenv 18.0.10 moved from `dist/index.cjs` to a new
+  `dist/cli.cjs` was counted as new. Unresolved targets are now matched by what is called, across files.
+- Time per update (both versions extracted and diffed): median 101 ms, p95 1.9 s (large packages such as
+  `date-fns`, with thousands of files).
+
+What this does not show: how many real updates already carry W3 evidence (the benchmark does not look up git
+history for the 50 packages), and recall on real attacks beyond the test bed replays. A target built at run time is
+`dynamic`: TRACE knows a connection is made, not where to.
+
+## 2. JUDGE, gates and restore (Teammate 1)
+
+| Suite | Result |
+|---|---|
+| Rego policy tests (`opa test judge/policy`) | 20 of 20 pass |
+| Node tests: `warrant check` (incl. scoped packages), install gate, CI gate, ledger, restore, AI property test | 15 of 15 pass |
+| AI non-escalation property test (`test/ai-cannot-raise.test.js`, 150 random traces, seed 20261216) | 0 of 150 decisions changed when an AI layer claims W4, adds AI and bot approvers with write access, and attaches "safe" verdicts |
+
+JUDGE recomputes every level from line evidence; levels claimed in the trace are ignored, and bot and AI approvals
+never count. Invalid input fails closed (hold).
+
+## 3. Runtime gate, SHIELD and replays (Teammate 3)
+
+From [`RESULTS-teammate3.md`](RESULTS-teammate3.md):
+
+- **Broker:** 15 of 15 unwarranted ticket requests denied (no allowlist entry, insufficient evidence, laundering
+  through another package, wrong operation, publish without a signed grant, unknown or isolated machine,
+  forged, stale or replayed claims).
+- **Worm replay** (`@wt/color-utils@1.0.1`, install scripts allowed): real secrets stolen: baseline 1, WARRANT
+  (enforce) 0, WARRANT (report-only) 0. In report-only mode the worm takes 4 decoys; using one fires the tripwire
+  and isolates the machine.
+- **indexed-btree replay:** call-stack attribution alone lets the laundered request out; call stack plus
+  AsyncLocalStorage blocks it and the app keeps working.
+- **Overhead** (median of 5 runs, loopback): HTTP GET +0.72 ms per request, timers +36 µs per callback, fs reads
+  and env reads within noise, process startup +96 ms. Most of it is one stack capture per scheduled callback.
+  We do not claim a percentage: it depends on how much of a workload is I/O callbacks.
+
+## 4. End to end
+
+`npm run demo:lite` (no Docker) and `make demo` (Docker test bed) run TRACE → JUDGE, then the runtime gate,
+broker, tripwire, both replays and the ledger check, with a check after every step. Latest run (16 Dec 2026, lite
+test bed): **42 of 42 checks passed** in 36 s, TRACE → JUDGE for all 7 updates included (7 s). The Docker test
+bed run recorded on 15 Dec passed 35 of 35 checks; that was before TRACE → JUDGE was added as step 1.
+
+Tests on 16 Dec 2026: Teammate 3 suites 51 of 51, TRACE 13 of 13, JUDGE 20 of 20 Rego and 15 of 15 Node.

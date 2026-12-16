@@ -113,15 +113,17 @@ report-only mode, ledger records.
 
 ## Overhead
 
-`npm run bench:gate` (median of 5 runs; Node 22.22.3, Windows 11, Core Ultra 7 155U):
+`npm run bench:gate` (median of 5 runs; Node 22.22.3, Windows 11, Core Ultra 7 155U; recorded run of
+15 Dec 2026 in `bench/RESULTS-teammate3.md`). Absolute times vary between runs on a laptop (an earlier run
+measured about half of these); the per-operation costs are what to compare.
 
 | Workload | Without | With | Overhead |
 |---|---|---|---|
-| startup (`node -e 0`) | 47 ms | 95 ms | +48 ms |
-| 2000 non-secret file reads | 774 ms | 701 ms | within noise |
-| 100000 `process.env` reads | 383 ms | 395 ms | 0.12 µs per read |
-| 300 HTTP GETs (keep-alive) | 89 ms | 180 ms | about 0.3 ms per request |
-| 20000 `setTimeout(0)` | 23 ms | 320 ms | about 15 µs per callback |
+| startup (`node -e 0`) | 112 ms | 208 ms | +96 ms |
+| 2000 non-secret file reads | 2595 ms | 2558 ms | within noise |
+| 100000 `process.env` reads | 1217 ms | 1203 ms | within noise |
+| 300 HTTP GETs (keep-alive, loopback) | 323 ms | 540 ms | about 0.72 ms per request |
+| 20000 `setTimeout(0)` | 52 ms | 770 ms | about 36 µs per callback |
 
 The per-callback cost is one stack capture each time a callback is scheduled
 (Node's own http code schedules about 22 callbacks per request). Planned

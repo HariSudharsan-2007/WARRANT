@@ -18,7 +18,7 @@ function postJson(url, obj) {
     const u = new URL(url);
     const body = Buffer.from(JSON.stringify(obj));
     const req = http.request({
-      hostname: u.hostname, port: u.port, path: u.pathname, method: 'POST', timeout: 30000,
+      hostname: u.hostname, port: u.port, path: u.pathname, method: 'POST', timeout: 30000, agent: false, // no keep-alive reuse races
       headers: { 'content-type': 'application/json', 'content-length': body.length },
     }, res => {
       const chunks = [];

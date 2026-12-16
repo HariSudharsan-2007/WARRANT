@@ -53,7 +53,7 @@ organisation's packages. The replays are harmless and local-only. See
 ### Limits (Teammate 3 parts)
 
 - In-process enforcement in Node is weak isolation: native addons and code that runs before the preload are not covered. Non-Node child processes are gated only when they start.
-- With the gate on, every scheduled callback costs one stack capture: about 0.3 ms extra per HTTP request in our benchmark. See `bench/RESULTS.md`.
+- With the gate on, every scheduled callback costs one stack capture: about 0.72 ms extra per HTTP request on loopback in our benchmark. See `bench/RESULTS.md`.
 - The broker trusts the gate's attribution. If malware runs with the gate off, it finds only decoys, and using them trips the wire.
 - Signatures in the demo are made with a local cosign key in the test bed, not npm provenance.
 
@@ -100,9 +100,10 @@ packages:
 
 If JUDGE's format differs, change `SCOPE_ALIASES` in `guard/runtime/lib/policy.js` or tell me.
 
-**Fixtures.** Until JUDGE writes real decisions, `testbed/fixtures/decisions/`
-holds stand-ins for all nine scenarios. Run the demo on JUDGE output with
-`node demo/run-demo.mjs --decisions <dir> [--scope <approved-scope.yaml>]`.
+**Decisions in the demo.** The demo now makes its decisions with TRACE and JUDGE
+(`pipeline/testbed.mjs`). `testbed/fixtures/decisions/` keeps hand-written
+stand-ins (`--fixtures`), and `--decisions <dir> [--scope <approved-scope.yaml>]`
+runs the demo on JUDGE output made elsewhere.
 
 ### What my code writes
 

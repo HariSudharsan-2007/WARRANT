@@ -1,264 +1,321 @@
 import * as fs from "fs";
 import * as path from "path";
 import { execFileSync } from "child_process";
-import { LineEvidence } from "./types";
+import { Approver, LineEvidence } from "./types";
 
+// Where TRACE looks up pull requests and reviews.
+//   github: REST API (baseUrl defaults to https://api.github.com)
+//   gitea:  REST API, e.g. http://localhost:3000/api/v1 (the Docker test bed)
+//   local:  a JSON file of PR records, for offline runs and the lite test bed
 export interface GitHostConfig {
   provider: "github" | "gitea" | "local";
-  baseUrl?: string; // e.g. "https://api.github.com" or "http://localhost:3000/api/v1"
+  baseUrl?: string;
   owner?: string;
   repo?: string;
   token?: string;
-  localPrFile?: string; // Optional JSON file mapping commit SHA -> PR review info for offline tests
+  localPrFile?: string;
 }
+
+// Local PR records:
+//   { "pulls": [ { "number": 1, "title": "...", "body": "...", "author": "maintainer",
+//                  "merged_by": "maintainer", "merge_commit": "<sha>", "commits": ["<sha>", ...],
+//                  "approvers": [ { "login": "reviewer", "kind": "human", "write": true } ] } ] }
+// The older map form { "<sha>": { "pr": 42, "pusher": "...", "approvers": ["bob"], ... } } is still read;
+// plain-string approvers there carry no write access (fail closed).
 
 export interface EvidenceResult {
   level: 0 | 1 | 2 | 3 | 4;
   lines: LineEvidence[];
 }
 
-const KNOWN_BOTS = new Set(["dependabot", "renovate", "github-actions", "snyk-bot"]);
-
-function isHumanReviewer(username: string, author: string, pusher: string): boolean {
-  if (!username) return false;
-  const lower = username.toLowerCase();
-  if (lower === author.toLowerCase() || lower === pusher.toLowerCase()) return false;
-  if (lower.endsWith("[bot]") || KNOWN_BOTS.has(lower)) return false;
-  return true;
+interface PRInfo {
+  pr: number;
+  author: string | null;
+  pusher: string | null;
+  approvers: Approver[];
+  text: string;
 }
 
-/** Run git blame on a single file and line to get commit SHA and author */
-function runGitBlame(
-  repoDir: string,
-  relFile: string,
-  line: number
-): { commit: string; author: string } | null {
+const KNOWN_BOTS = new Set(["dependabot", "renovate", "github-actions", "snyk-bot", "greenkeeper", "mergify", "gitea-actions"]);
+const AI_REVIEWERS = /copilot|coderabbit|codium|qodo|sourcery|sweep|claude|gemini|devin|codex|chatgpt|openai|ellipsis|graphite-app|cursor/i;
+
+export function classifyLogin(login: string): Approver["kind"] {
+  const l = login.toLowerCase();
+  if (l.endsWith("[bot]") || KNOWN_BOTS.has(l)) return "bot";
+  if (AI_REVIEWERS.test(l)) return "ai";
+  return "human";
+}
+
+// The same rule as judge/policy/warrant.rego: an approver counts only if they are a
+// human with write access who is neither the author nor the pusher of the commit.
+export function lineLevel(l: LineEvidence): 0 | 1 | 2 | 3 | 4 {
+  if (typeof l.commit !== "string") return 0;
+  if (!l.on_main) return 1;
+  const independent = l.approvers.some((a) => a.kind === "human" && a.write === true && a.login !== (l.author ?? "") && a.login !== (l.pusher ?? ""));
+  if (!independent) return 2;
+  return l.names_target ? 4 : 3;
+}
+
+// ---------- git ----------
+
+function git(repoDir: string, args: string[]): string {
+  return execFileSync("git", args, { cwd: repoDir, encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
+}
+
+interface Blame { commit: string; author: string; committer: string }
+
+// One repository, read with as few git calls as possible: a file and its blame once
+// per (ref, file), and the default branch's history once.
+class Repo {
+  private files = new Map<string, string | null>();
+  private blames = new Map<string, Map<number, Blame> | null>();
+  private main: Set<string> | null = null;
+  constructor(private dir: string, private mainBranch?: string) {}
+
+  show(ref: string, file: string): string | null {
+    const k = `${ref}:${file}`;
+    if (!this.files.has(k)) {
+      try { this.files.set(k, git(this.dir, ["show", k])); } catch { this.files.set(k, null); }
+    }
+    return this.files.get(k)!;
+  }
+
+  blame(ref: string, file: string, line: number): Blame | null {
+    const k = `${ref}:${file}`;
+    if (!this.blames.has(k)) {
+      let map: Map<number, Blame> | null = null;
+      try {
+        map = new Map();
+        const meta = new Map<string, { author: string; committer: string }>();
+        let cur: string | null = null, final = 0;
+        for (const l of git(this.dir, ["blame", "--porcelain", ref, "--", file]).split("\n")) {
+          const h = /^\^?([0-9a-f]{40}) \d+ (\d+)/.exec(l);
+          if (h) { cur = h[1]; final = Number(h[2]); if (!meta.has(cur)) meta.set(cur, { author: "", committer: "" }); continue; }
+          if (!cur) continue;
+          if (l.startsWith("author ")) meta.get(cur)!.author = l.slice(7).trim();
+          else if (l.startsWith("committer ")) meta.get(cur)!.committer = l.slice(10).trim();
+          else if (l.startsWith("\t")) map.set(final, { commit: cur, ...meta.get(cur)! });
+        }
+      } catch { map = null; }
+      this.blames.set(k, map);
+    }
+    const b = this.blames.get(k)?.get(line) ?? null;
+    return b && !/^0+$/.test(b.commit) ? b : null; // all zeros: not committed
+  }
+
+  onDefaultBranch(commit: string): boolean {
+    if (!this.main) {
+      this.main = new Set();
+      let refs: string[] = [];
+      try { refs = git(this.dir, ["for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes"]).split("\n").map((s) => s.trim()); } catch { /* no refs */ }
+      const wanted = this.mainBranch ? [this.mainBranch, `origin/${this.mainBranch}`] : ["main", "master", "origin/main", "origin/master"];
+      const ref = wanted.find((w) => refs.includes(w));
+      if (ref) {
+        try { for (const c of git(this.dir, ["rev-list", ref]).split("\n")) if (c.trim()) this.main.add(c.trim()); } catch { /* empty */ }
+      }
+    }
+    return [...this.main].some((c) => c.startsWith(commit) || commit.startsWith(c));
+  }
+}
+
+const repos = new Map<string, Repo>();
+function repoFor(dir: string, mainBranch?: string): Repo {
+  const k = `${path.resolve(dir)}#${mainBranch ?? ""}`;
+  if (!repos.has(k)) repos.set(k, new Repo(dir, mainBranch));
+  return repos.get(k)!;
+}
+
+// Find the published line in the repository at the release ref. Line numbers can
+// differ (a tarball can carry lines the repository never had), so match on content
+// and take the occurrence nearest to the published line number.
+function findLine(repoText: string, text: string, hint: number): number | null {
+  const want = text.trim();
+  if (!want) return null;
+  const lines = repoText.split("\n");
+  let best: number | null = null;
+  lines.forEach((l, i) => {
+    if (l.trim() === want && (best === null || Math.abs(i + 1 - hint) < Math.abs(best - hint))) best = i + 1;
+  });
+  return best;
+}
+
+
+// ---------- W4: does the PR text or CHANGELOG name this exact host or command? ----------
+
+export function namesTarget(kind: string, target: string, text: string): boolean {
+  if (!target || target === "dynamic" || !text) return false;
+  const t = text.toLowerCase();
+  if (kind === "net.connect") {
+    const [host, port] = target.toLowerCase().split(/:(?=[^:]*$)/);
+    if (t.includes(target.toLowerCase())) return true;
+    // a bare host counts when it is specific (has a dot, is not loopback) and the port is a default one
+    return host.includes(".") && host !== "localhost" && (port === "443" || port === "80" || port === "*") && t.includes(host);
+  }
+  if (kind === "proc.spawn") return new RegExp(`(^|[^a-z0-9_.-])${target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9_-]|$)`, "i").test(text);
+  return false;
+}
+
+// ---------- pull requests ----------
+
+async function getJson(url: string, token: string | undefined, provider: string): Promise<{ ok: boolean; status: number; data: any }> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  // Gitea: an API token, or "user:password" (Basic auth, as in the local test bed)
+  if (token) headers.Authorization = provider === "gitea" ? (token.includes(":") ? `Basic ${Buffer.from(token).toString("base64")}` : `token ${token}`) : `Bearer ${token}`;
   try {
-    const fullFile = path.join(repoDir, relFile);
-    if (!fs.existsSync(fullFile)) return null;
-
-    const output = execFileSync(
-      "git",
-      ["blame", "-L", `${line},${line}`, "--porcelain", relFile],
-      { cwd: repoDir, encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"] }
-    );
-
-    const lines = output.split("\n");
-    const firstLine = lines[0]?.trim();
-    if (!firstLine) return null;
-
-    const commit = firstLine.split(" ")[0];
-    // All-zero commit SHA means uncommitted local code -> W0
-    if (!commit || /^0+$/.test(commit)) return null;
-
-    const authorLine = lines.find((l) => l.startsWith("author "));
-    const author = authorLine ? authorLine.replace("author ", "").trim() : "";
-
-    return { commit: commit.slice(0, 7), author };
+    const r = await fetch(url, { headers });
+    const data = r.ok ? await r.json() : null;
+    return { ok: r.ok, status: r.status, data };
   } catch {
+    return { ok: false, status: 0, data: null };
+  }
+}
+
+function readLocal(file: string): any[] {
+  const data = JSON.parse(fs.readFileSync(file, "utf-8"));
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data.pulls)) return data.pulls;
+  // older map form: { sha: { pr, pusher, approvers: [...], title, body } }
+  return Object.entries(data).map(([sha, e]: [string, any]) => ({
+    number: e.pr, title: e.title, body: e.body, author: e.author ?? null, merged_by: e.pusher ?? null, commits: [sha], approvers: e.approvers ?? [],
+  }));
+}
+
+const toApprover = (a: any): Approver | null =>
+  typeof a === "string"
+    ? { login: a, kind: classifyLogin(a), write: false }
+    : a && typeof a.login === "string"
+      ? { login: a.login, kind: a.kind ?? classifyLogin(a.login), write: a.write === true }
+      : null;
+
+export class PullRequests {
+  private cache = new Map<string, Promise<PRInfo | null>>();
+  private perms = new Map<string, Promise<boolean>>();
+  constructor(private host?: GitHostConfig) {}
+
+  find(commit: string): Promise<PRInfo | null> {
+    if (!this.cache.has(commit)) this.cache.set(commit, this.lookup(commit));
+    return this.cache.get(commit)!;
+  }
+
+  private async lookup(commit: string): Promise<PRInfo | null> {
+    const h = this.host;
+    if (!h) return null;
+    const match = (sha: unknown) => typeof sha === "string" && sha.length >= 7 && (sha.startsWith(commit) || commit.startsWith(sha));
+
+    if (h.provider === "local") {
+      if (!h.localPrFile || !fs.existsSync(h.localPrFile)) return null;
+      const p = readLocal(h.localPrFile).find((x) => match(x.merge_commit) || (x.commits ?? []).some(match));
+      if (!p) return null;
+      return {
+        pr: p.number ?? null, author: p.author ?? null, pusher: p.merged_by ?? p.author ?? null,
+        approvers: (p.approvers ?? []).map(toApprover).filter(Boolean) as Approver[], text: `${p.title ?? ""}\n${p.body ?? ""}`,
+      };
+    }
+
+    if (!h.owner || !h.repo) return null;
+    const repoApi = `${(h.baseUrl ?? (h.provider === "github" ? "https://api.github.com" : "")).replace(/\/$/, "")}/repos/${h.owner}/${h.repo}`;
+
+    if (h.provider === "github") {
+      const prs = await getJson(`${repoApi}/commits/${commit}/pulls`, h.token, h.provider);
+      const pr = Array.isArray(prs.data) ? prs.data.find((p: any) => p.merged_at) : null;
+      if (!pr) return null;
+      const reviews = await getJson(`${repoApi}/pulls/${pr.number}/reviews?per_page=100`, h.token, h.provider);
+      const approvers = new Map<string, Approver>();
+      for (const r of Array.isArray(reviews.data) ? reviews.data : []) {
+        if (r.state !== "APPROVED" || !r.user?.login) continue;
+        const write = ["OWNER", "MEMBER", "COLLABORATOR"].includes(r.author_association);
+        approvers.set(r.user.login, { login: r.user.login, kind: r.user.type === "Bot" ? "bot" : classifyLogin(r.user.login), write });
+      }
+      return { pr: pr.number, author: pr.user?.login ?? null, pusher: pr.merged_by?.login ?? pr.user?.login ?? null, approvers: [...approvers.values()], text: `${pr.title ?? ""}\n${pr.body ?? ""}` };
+    }
+
+    if (h.provider === "gitea") {
+      // The commit a line blames to is usually a branch commit, not the merge commit,
+      // so ask for the PR that contains it, then fall back to scanning merged PRs.
+      let pr: any = null;
+      const direct = await getJson(`${repoApi}/commits/${commit}/pull`, h.token, h.provider);
+      if (direct.ok && direct.data?.number && direct.data.merged) pr = direct.data;
+      if (!pr) {
+        const list = await getJson(`${repoApi}/pulls?state=closed&limit=50`, h.token, h.provider);
+        for (const p of Array.isArray(list.data) ? list.data : []) {
+          if (!p.merged) continue;
+          if (match(p.merge_commit_sha)) { pr = p; break; }
+          const commits = await getJson(`${repoApi}/pulls/${p.number}/commits?limit=100`, h.token, h.provider);
+          if (Array.isArray(commits.data) && commits.data.some((c: any) => match(c.sha))) { pr = p; break; }
+        }
+      }
+      if (!pr) return null;
+      const reviews = await getJson(`${repoApi}/pulls/${pr.number}/reviews`, h.token, h.provider);
+      const approvers: Approver[] = [];
+      for (const r of Array.isArray(reviews.data) ? reviews.data : []) {
+        if (r.state !== "APPROVED" || r.dismissed || !r.user?.login) continue;
+        const login = r.user.login;
+        if (approvers.some((a) => a.login === login)) continue;
+        approvers.push({ login, kind: classifyLogin(login), write: await this.canWrite(repoApi, login) });
+      }
+      return { pr: pr.number, author: pr.user?.login ?? null, pusher: pr.merged_by?.login ?? pr.user?.login ?? null, approvers, text: `${pr.title ?? ""}\n${pr.body ?? ""}` };
+    }
     return null;
   }
+
+  private canWrite(repoApi: string, login: string): Promise<boolean> {
+    const key = `${repoApi}#${login}`;
+    if (!this.perms.has(key)) {
+      this.perms.set(key, (async () => {
+        if (this.host?.owner === login) return true;
+        const r = await getJson(`${repoApi}/collaborators/${encodeURIComponent(login)}/permission`, this.host?.token, "gitea");
+        return ["write", "admin", "owner"].includes(String(r.data?.permission ?? "").toLowerCase());
+      })());
+    }
+    return this.perms.get(key)!;
+  }
 }
 
-/** Check if a commit exists on the default branch (main or master) */
-function isCommitOnDefaultBranch(repoDir: string, commit: string): boolean {
-  for (const branch of ["main", "master", "origin/main", "origin/master"]) {
-    try {
-      execFileSync("git", ["merge-base", "--is-ancestor", commit, branch], {
-        cwd: repoDir,
-        stdio: "ignore",
-      });
-      return true;
-    } catch {
-      // Try next branch name
-    }
-  }
-  return false;
+// ---------- evidence for one capability ----------
+
+export interface EvidenceOptions {
+  pkgDir: string; // the published package contents
+  repoDir?: string; // a clone of the package's source repository
+  ref?: string; // the release ref in that repository (tag), default HEAD
+  mainBranch?: string;
+  prs?: PullRequests;
+  changelog?: string; // CHANGELOG text at the release ref, for W4
 }
 
-/** Deterministic W4 check: does the PR/issue text or CHANGELOG name the target host/command? */
-function checkTargetMentioned(target: string, prText: string, repoDir?: string): boolean {
-  if (!target || target === "dynamic") return false;
-  // Strip protocol (https://) or port (:8443) so "https://testsvc.local:8443" matches "testsvc.local"
-  const cleanTarget = target.replace(/^https?:\/\//, "").split(":")[0].toLowerCase();
-  if (cleanTarget.length < 3) return false;
-
-  if (prText.toLowerCase().includes(cleanTarget)) return true;
-
-  if (repoDir) {
-    const changelogPath = path.join(repoDir, "CHANGELOG.md");
-    if (fs.existsSync(changelogPath)) {
-      const changelog = fs.readFileSync(changelogPath, "utf-8").toLowerCase();
-      if (changelog.includes(cleanTarget)) return true;
-    }
-  }
-  return false;
-}
-
-/** Query GitHub, Gitea, or local PR metadata for independent human review + PR text */
-async function lookupPullRequest(
-  commit: string,
-  author: string,
-  hostConfig?: GitHostConfig
-): Promise<{ pr: number | null; approvers: string[]; prText: string }> {
-  if (!hostConfig) return { pr: null, approvers: [], prText: "" };
-
-  // 1. Offline/fixture lookup file (great for deterministic unit tests & replays)
-  if (hostConfig.localPrFile && fs.existsSync(hostConfig.localPrFile)) {
-    const data = JSON.parse(fs.readFileSync(hostConfig.localPrFile, "utf-8"));
-    const entry = data[commit];
-    if (entry) {
-      const validApprovers = (entry.approvers || []).filter((u: string) =>
-        isHumanReviewer(u, author, entry.pusher || author)
-      );
-      return {
-        pr: entry.pr ?? null,
-        approvers: validApprovers,
-        prText: `${entry.title || ""} ${entry.body || ""}`,
-      };
-    }
-  }
-
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (hostConfig.token) {
-    headers["Authorization"] =
-      hostConfig.provider === "gitea"
-        ? `token ${hostConfig.token}`
-        : `Bearer ${hostConfig.token}`;
-  }
-
-  // 2. GitHub REST API lookup
-  if (hostConfig.provider === "github" && hostConfig.owner && hostConfig.repo) {
-    const api = hostConfig.baseUrl || "https://api.github.com";
-    try {
-      const prRes = await fetch(
-        `${api}/repos/${hostConfig.owner}/${hostConfig.repo}/commits/${commit}/pulls`,
-        { headers }
-      );
-      if (!prRes.ok) return { pr: null, approvers: [], prText: "" };
-      const prs = (await prRes.json()) as any[];
-      const mergedPr = prs.find((p) => p.merged_at);
-      if (!mergedPr) return { pr: null, approvers: [], prText: "" };
-
-      const revRes = await fetch(
-        `${api}/repos/${hostConfig.owner}/${hostConfig.repo}/pulls/${mergedPr.number}/reviews`,
-        { headers }
-      );
-      const reviews = revRes.ok ? ((await revRes.json()) as any[]) : [];
-      const pusher = mergedPr.merged_by?.login || author;
-      const approvers = reviews
-        .filter((r) => r.state === "APPROVED")
-        .map((r) => r.user?.login)
-        .filter((u) => isHumanReviewer(u, author, pusher));
-
-      return {
-        pr: mergedPr.number,
-        approvers: Array.from(new Set(approvers)),
-        prText: `${mergedPr.title || ""} ${mergedPr.body || ""}`,
-      };
-    } catch {
-      return { pr: null, approvers: [], prText: "" };
-    }
-  }
-
-  // 3. Gitea REST API lookup (Teammate 3's local test bed)
-  if (hostConfig.provider === "gitea" && hostConfig.owner && hostConfig.repo && hostConfig.baseUrl) {
-    try {
-      const prRes = await fetch(
-        `${hostConfig.baseUrl}/repos/${hostConfig.owner}/${hostConfig.repo}/pulls?state=closed`,
-        { headers }
-      );
-      if (!prRes.ok) return { pr: null, approvers: [], prText: "" };
-      const prs = (await prRes.json()) as any[];
-      const matched = prs.find(
-        (p) => p.merged && p.merge_commit_sha && p.merge_commit_sha.startsWith(commit)
-      );
-      if (!matched) return { pr: null, approvers: [], prText: "" };
-
-      const revRes = await fetch(
-        `${hostConfig.baseUrl}/repos/${hostConfig.owner}/${hostConfig.repo}/pulls/${matched.number}/reviews`,
-        { headers }
-      );
-      const reviews = revRes.ok ? ((await revRes.json()) as any[]) : [];
-      const pusher = matched.merged_by?.login || author;
-      const approvers = reviews
-        .filter((r) => r.state === "APPROVED")
-        .map((r) => r.user?.login)
-        .filter((u) => isHumanReviewer(u, author, pusher));
-
-      return {
-        pr: matched.number,
-        approvers: Array.from(new Set(approvers)),
-        prText: `${matched.title || ""} ${matched.body || ""}`,
-      };
-    } catch {
-      return { pr: null, approvers: [], prText: "" };
-    }
-  }
-
-  return { pr: null, approvers: [], prText: "" };
-}
-
-/** Assign W0–W4 evidence level for a single capability */
+/** Trace every source line behind one capability to its commit and review, and give the weakest level. */
 export async function evaluateCapabilityEvidence(
-  file: string,
-  line: number,
-  target: string,
-  isNew: boolean,
-  repoDir?: string,
-  hostConfig?: GitHostConfig
+  cap: { kind: string; target: string; file: string; line: number; lines?: number[] },
+  o: EvidenceOptions
 ): Promise<EvidenceResult> {
-  // Unchanged capabilities inherit baseline W3 approval
-  if (!isNew) {
-    return {
-      level: 3,
-      lines: [{ line, commit: "inherited", on_main: true, pr: null, approvers: ["inherited"] }],
-    };
+  const ref = o.ref ?? "HEAD";
+  const pkgText = fs.existsSync(path.join(o.pkgDir, cap.file)) ? fs.readFileSync(path.join(o.pkgDir, cap.file), "utf-8").split("\n") : [];
+  const repo = o.repoDir && fs.existsSync(path.join(o.repoDir, ".git")) ? repoFor(o.repoDir, o.mainBranch) : null;
+  const repoText = repo ? repo.show(ref, cap.file) : null;
+  const out: LineEvidence[] = [];
+
+  for (const line of cap.lines?.length ? cap.lines : [cap.line]) {
+    const none: LineEvidence = { line, commit: null, on_main: false, author: null, pusher: null, pr: null, approvers: [], names_target: false };
+    const at = repoText !== null ? findLine(repoText, pkgText[line - 1] ?? "", line) : null;
+    const b = at !== null ? repo!.blame(ref, cap.file, at) : null;
+    if (!b) { out.push(none); continue; } // in no commit of the release: W0
+
+    const onMain = repo!.onDefaultBranch(b.commit);
+    const pr = onMain && o.prs ? await o.prs.find(b.commit) : null;
+    const text = `${pr?.text ?? ""}\n${o.changelog ?? ""}`;
+    // The forge stops a PR's author approving their own PR, but not a reviewer approving
+    // a PR that carries their own commit: then the commit's author is the one to name.
+    const selfReview = pr?.approvers.find((a) => a.login.toLowerCase() === (b.author ?? "").toLowerCase());
+    out.push({
+      line,
+      commit: b.commit.slice(0, 12),
+      on_main: onMain,
+      author: selfReview ? selfReview.login : pr?.author ?? b.author ?? null,
+      pusher: pr ? pr.pusher : b.committer || b.author || null,
+      pr: pr?.pr ?? null,
+      approvers: pr?.approvers ?? [],
+      names_target: !!pr && namesTarget(cap.kind, cap.target, text),
+    });
   }
-
-  // No Git repo or file not in Git -> W0 (exists only in published package)
-  if (!repoDir || !fs.existsSync(path.join(repoDir, ".git"))) {
-    return {
-      level: 0,
-      lines: [{ line, commit: null, on_main: false, pr: null, approvers: [] }],
-    };
-  }
-
-  const blame = runGitBlame(repoDir, file, line);
-  if (!blame) {
-    return {
-      level: 0,
-      lines: [{ line, commit: null, on_main: false, pr: null, approvers: [] }],
-    };
-  }
-
-  // Commit exists, check if it reached main/master
-  const onMain = isCommitOnDefaultBranch(repoDir, blame.commit);
-  if (!onMain) {
-    return {
-      level: 1,
-      lines: [{ line, commit: blame.commit, on_main: false, pr: null, approvers: [] }],
-    };
-  }
-
-  // On main -> check PR and independent human approver
-  const { pr, approvers, prText } = await lookupPullRequest(blame.commit, blame.author, hostConfig);
-  const evidenceLine: LineEvidence = {
-    line,
-    commit: blame.commit,
-    on_main: true,
-    pr,
-    approvers,
-  };
-
-  if (approvers.length === 0) {
-    return { level: 2, lines: [evidenceLine] }; // On main, no independent human review
-  }
-
-  // Independent human approved (W3); check if destination/command is named (W4)
-  const targetNamed = checkTargetMentioned(target, prText, repoDir);
-  return {
-    level: targetNamed ? 4 : 3,
-    lines: [evidenceLine],
-  };
+  const level = Math.min(...out.map(lineLevel)) as EvidenceResult["level"];
+  return { level, lines: out };
 }

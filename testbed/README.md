@@ -52,9 +52,15 @@ The seed writes `.warrant/evidence/seed.json`: commit, on-main, PR, approvers,
 signatures and the expected W level for each scenario. It holds no
 credentials. TRACE and JUDGE can use it as ground truth in tests.
 
-`testbed/fixtures/decisions/*.json` are stand-ins for JUDGE output (the
-`decision.json` interface). `make demo` uses them unless it is given JUDGE's
-output (`--decisions <dir>`).
+`make demo` makes its decisions with TRACE and JUDGE (`pipeline/testbed.mjs`,
+also `npm run pipeline`): it rebuilds each scenario's git history the way the
+seed does, traces every update's code and evidence, and has JUDGE (OPA) decide.
+The pipeline checks each verdict and level against the table above. With
+`--gitea-evidence` (Docker test bed) TRACE reads Gitea's PRs and reviews
+instead of a local PR record. `@acme/release-tool`'s broker credential grant is
+an organisation decision, not something TRACE can see, so it stays a fixture.
+`testbed/fixtures/decisions/*.json` are hand-written stand-ins for JUDGE output
+(`--fixtures`); `--decisions <dir>` uses JUDGE output from elsewhere.
 
 ## Lite test bed (no Docker)
 
@@ -63,7 +69,7 @@ npm registry, the test server, the broker and the tripwire gateway as plain
 Node in one process, on the same 127.0.0.1 ports. State goes to `.warrant/lite/`.
 It is a fallback for machines where Docker is not available. What it lacks:
 
-- no git forge, so there is no commit, PR or reviewer evidence; the W levels come from the fixture decisions
+- no git forge: TRACE reads local git repositories built like the seed's, and the reviewed W3 merge is described by a PR record (`.warrant/pipeline/prs.json`) instead of the forge's API
 - no cosign: the demo tarballs are signed with a local Ed25519 key, and the output says so
 - the registry implements only what the demo needs (packuments, tarballs, login, whoami, search, publish)
 

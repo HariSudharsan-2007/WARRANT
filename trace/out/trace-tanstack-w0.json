@@ -6,7 +6,7 @@
     {
       "id": "c0",
       "kind": "fs.read.secret",
-      "target": "process.env.NPM_TOKEN",
+      "target": "env:NPM_TOKEN",
       "file": "dist/index.js",
       "line": 2,
       "new": true,
@@ -16,15 +16,19 @@
           "line": 2,
           "commit": null,
           "on_main": false,
+          "author": null,
+          "pusher": null,
           "pr": null,
-          "approvers": []
+          "approvers": [],
+          "names_target": false
         }
       ]
     },
     {
       "id": "c1",
       "kind": "net.connect",
-      "target": "https://exfil.attacker.local/collect",
+      "target": "exfil.attacker.local:443",
+      "detail": "https://exfil.attacker.local/collect",
       "file": "dist/index.js",
       "line": 2,
       "new": true,
@@ -34,8 +38,11 @@
           "line": 2,
           "commit": null,
           "on_main": false,
+          "author": null,
+          "pusher": null,
           "pr": null,
-          "approvers": []
+          "approvers": [],
+          "names_target": false
         }
       ]
     }

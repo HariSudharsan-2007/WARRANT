@@ -84,7 +84,8 @@ class Gate {
       });
     }
     if (n === 1) {
-      const evidence = c.need !== undefined ? `need ${LEVEL(c.need)}, have ${LEVEL(c.have)}: ${c.why}` : c.why || c.rule;
+      // need 99 is JUDGE's hard deny: blocked whatever the evidence
+      const evidence = c.need === 99 ? `blocked, have ${LEVEL(c.have)}: ${c.why}` : c.need !== undefined ? `need ${LEVEL(c.need)}, have ${LEVEL(c.have)}: ${c.why}` : c.why || c.rule;
       const how = { stack: 'call stack', als: 'async context (AsyncLocalStorage)', 'stack+als': 'call stack + async context', none: 'no package' }[attr.via];
       const verb = enforce ? 'DENIED' : 'WOULD DENY (report-only)';
       const red = s => (this.tty ? `\x1b[31m${s}\x1b[0m` : s);

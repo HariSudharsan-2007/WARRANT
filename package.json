@@ -4,8 +4,16 @@
   "private": true,
   "description": "WARRANT: evidence-based capability holds for npm dependencies (ActTrident AI Hackathon 2026)",
   "scripts": {
-    "test": "npm run test:t3 && npm run test:t1",
+    "setup": "node scripts/get-opa.mjs && npm ci --ignore-scripts && npm ci --ignore-scripts --prefix trace",
+    "opa": "node scripts/get-opa.mjs",
+    "test": "npm run test:t3 && npm run test:t2 && npm run test:t1",
+    "test:t1": "npm run test:policy && node --test \"test/*.test.js\"",
+    "test:t2": "npm test --prefix trace",
     "test:t3": "node --test --test-concurrency=1 \"guard/runtime/test/*.test.js\" \"ledger/test/*.test.js\" \"shield/test/*.test.js\"",
+    "test:policy": "node scripts/opa.js test judge/policy -v",
+    "trace": "node trace/node_modules/tsx/dist/cli.mjs trace/index.ts",
+    "check": "node judge/cli/warrant.js check",
+    "pipeline": "node pipeline/testbed.mjs",
     "testbed:up": "node testbed/seed/up.mjs",
     "testbed:seed": "node testbed/seed/seed.mjs",
     "testbed:down": "docker compose -f testbed/docker-compose.yml down",
@@ -22,9 +30,8 @@
     "bench:gate": "node bench/gate-overhead.mjs",
     "results:t3": "node bench/results-t3.mjs --tests",
     "ledger:verify": "node ledger/ledger.js verify",
-    "test:t1": "npm run test:policy && node --test \"test/*.test.js\"",
-    "test:policy": "node scripts/opa.js test judge/policy -v",
-    "check": "node judge/cli/warrant.js check"
+    "demo:fixtures": "node demo/run-demo.mjs --lite --fixtures",
+    "bench:trace": "npm run bench --prefix trace"
   },
   "engines": {
     "node": ">=22"

@@ -1,5 +1,8 @@
 # Integration review: TRACE → JUDGE → GUARD/SHIELD (16 Dec)
 
+> **Status: all blockers below are fixed on `main`** (merge of `teammate-1`, `teammate3` and the TRACE rework).
+> See [Resolution](#resolution-16-dec-merged-into-main) at the end. The findings are kept as they were written.
+
 Checked: `main` @ 1b63709 (TRACE, Teammate 2), `teammate-1` @ ec74341 (JUDGE, gates, restore, Teammate 1),
 `teammate3` @ 1672cfc (runtime gate, SHIELD, test bed, demo, Teammate 3). Everything below was run, not just read.
 
@@ -75,3 +78,46 @@ Checked: `main` @ 1b63709 (TRACE, Teammate 2), `teammate-1` @ ec74341 (JUDGE, ga
 - Real secrets stolen in the worm replay on WARRANT machines: **0** (baseline machine: 1).
 - Runtime overhead: do **not** write "< 5% met". Measured per operation on loopback: http +0.72 ms, timers +36 µs,
   fs/env reads ≈ 0, startup +96 ms. State the numbers as measured.
+
+## Resolution (16 Dec, merged into `main`)
+
+`main` now holds all three parts: `teammate-1` and `teammate3` were merged into it (the histories were unrelated;
+only `.gitignore` conflicted and was merged by union), then the fixes below were made on top. Teammate branches
+were left as they were.
+
+**TRACE ↔ JUDGE contract (blockers 1–7).** TRACE writes traces that validate against `schemas/trace.schema.json`
+(a test checks every trace it writes) and that JUDGE decides as expected:
+
+1. Approvers are `{login, kind, write}` objects; each line carries `author`, `pusher`, `pr`, `names_target`. Kind
+   comes from the forge (bots by `[bot]` suffix or known names, AI reviewers by name); `write` from the forge's
+   collaborator permission (Gitea) or author association (GitHub).
+2. No "inherited" evidence: every capability, new or not, gets real `git blame` evidence for each line behind it
+   (the call and the lines that define its target), at the release tag. A line not in the repository at that tag is W0.
+3. Canonical targets, written down in `trace/types.ts`: `net.connect` = `host:port` (default port from the scheme,
+   loopback names as `localhost`), `proc.spawn` = program name, `fs.read.secret` = path or `env:NAME` / `env:*`,
+   `config.write` = path, `install.hook` = hook name (script in `detail`).
+4. The extractor works out targets from constants, template strings, option objects (`{host, port}`), `new URL`,
+   `path.join` and module aliases, and sees `fetch` handed to a timer. On the test bed it finds the headline host
+   `localhost:8443` at `lib/send.js:14` and indexed-btree's `localhost:9443`. A `dynamic` target is keyed by what is
+   called (`http.request`, `child_process.spawn`) and counted across the package, so one more unresolved call than
+   before is new, while code moved to another file (bundler re-chunking) is not.
+5. Environment reads count only for credential-like names, using the runtime gate's own list (now shared:
+   `guard/runtime/lib/patterns.js`); computed keys, `Object.entries(process.env)` and friends give `env:*`.
+   `NODE_ENV`, `TZ`, `NO_COLOR` are not capabilities. Assignments are not reads.
+6. PRs are found through their commits (`/commits/{sha}/pull`, then each closed PR's `/pulls/{n}/commits`), so a
+   merge-commit PR matches; dismissed reviews are ignored; reviewer write access is checked. `--gitea-url`,
+   `--github-repo` and `--pr-file` select the source. Tested against a mock Gitea API.
+7. `diff.ts` reads the team approved-scope format.
+
+**Pipeline.** `pipeline/testbed.mjs` (`npm run pipeline`) rebuilds every scenario's git history the way the seed
+does, runs TRACE and then JUDGE (OPA), and checks each verdict and level: 7 of 7 as expected (W2 held, W3 allowed,
+keyv and indexed-btree W2 held, rh-utils W1 held, router-core and color-utils W0 held). The demo uses it by default;
+the fixture decisions are now only a fallback (`--fixtures`). CI runs it.
+
+**Teammate 1 items.** Scoped-package crash fixed (`alertFile()`, with a test); `make setup` exists; OPA download
+is cross-platform (`scripts/get-opa.mjs`, checks the published SHA-256; Windows included); the CI-gate comment no
+longer claims a network restriction. The demo spools every JUDGE decision into the runtime ledger (with the broker
+checkpoint); `judge/lib/ledger.js` stays JUDGE's own log.
+
+**Benchmark.** `bench/RESULTS.md` was regenerated with the fixed extractor; the earlier 3/151 figure counted
+non-secret environment reads and missed hosts passed as variables, so it is no longer quoted.

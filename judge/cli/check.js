@@ -49,6 +49,11 @@ export function report(d) {
   return lines.join("\n");
 }
 
+// File name for a package's alert: "@scope/name" has a slash, so it becomes "scope__name".
+export function alertFile(pkg, version) {
+  return `${pkg.replace(/^@/, "").replace(/\//g, "__")}-${version}.json`;
+}
+
 export function runCheck({ trace, scope, out, ledger = "out/ledger.jsonl", alertsDir = "alerts", now = new Date() }) {
   const t = JSON.parse(readFileSync(trace, "utf8"));
   const s = loadScope(scope);
@@ -61,7 +66,7 @@ export function runCheck({ trace, scope, out, ledger = "out/ledger.jsonl", alert
   if (d.alert) {
     const a = buildAlert(d, s);
     mkdirSync(alertsDir, { recursive: true });
-    writeFileSync(path.join(alertsDir, `${d.package}-${d.version}.json`), JSON.stringify(a, null, 2) + "\n");
+    writeFileSync(path.join(alertsDir, alertFile(d.package, d.version)), JSON.stringify(a, null, 2) + "\n");
     append(ledger, "alert", a, now);
   }
   return d;

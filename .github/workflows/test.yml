@@ -13,9 +13,15 @@ jobs:
       - name: Install OPA
         run: make opa
       - name: Install dependencies (no install scripts)
-        run: npm ci --ignore-scripts
-      - name: Policy and unit tests
+        run: |
+          npm ci --ignore-scripts
+          npm ci --ignore-scripts --prefix trace
+      - name: Policy and unit tests (JUDGE)
         run: npm run test:t1
+      - name: TRACE type check and tests
+        run: npm run test:t2
+      - name: TRACE -> JUDGE over the test bed scenarios
+        run: npm run pipeline
       - name: Headline demo (W2 held, W3 allowed)
         run: |
           set +e

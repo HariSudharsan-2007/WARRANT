@@ -6,7 +6,8 @@
     {
       "id": "c0",
       "kind": "net.connect",
-      "target": "https://api.stats.local:443",
+      "target": "api.stats.local:443",
+      "detail": "https://api.stats.local:443",
       "file": "lib/send.js",
       "line": 1,
       "new": false,
@@ -14,19 +15,27 @@
       "lines": [
         {
           "line": 1,
-          "commit": "inherited",
+          "commit": "b1039b468ad2",
           "on_main": true,
-          "pr": null,
+          "author": "alice",
+          "pusher": "alice",
+          "pr": 42,
           "approvers": [
-            "inherited"
-          ]
+            {
+              "login": "bob",
+              "kind": "human",
+              "write": true
+            }
+          ],
+          "names_target": false
         }
       ]
     },
     {
       "id": "c1",
       "kind": "net.connect",
-      "target": "https://testsvc.local:8443",
+      "target": "testsvc.local:8443",
+      "detail": "https://testsvc.local:8443",
       "file": "lib/send.js",
       "line": 2,
       "new": true,
@@ -34,12 +43,19 @@
       "lines": [
         {
           "line": 2,
-          "commit": "43b3062",
+          "commit": "b1039b468ad2",
           "on_main": true,
+          "author": "alice",
+          "pusher": "alice",
           "pr": 42,
           "approvers": [
-            "bob"
-          ]
+            {
+              "login": "bob",
+              "kind": "human",
+              "write": true
+            }
+          ],
+          "names_target": false
         }
       ]
     }

@@ -199,35 +199,8 @@ function installChildProcess(gate, opts) {
 
 // ---- files: secret reads and config writes ---------------------------------
 
-const SECRET_BASENAMES = new Set(['.npmrc', '.yarnrc', '.yarnrc.yml', '.pypirc', '.netrc', '_netrc', '.git-credentials',
-  '.pgpass', '.dockercfg', 'machine.key', 'admin.token', 'org.key', 'cosign.key']);
-const SECRET_RES = [
-  /\/\.env(\.[^/]*)?$/i,
-  /\/\.ssh\/(id_[^/]*|[^/]*\.pem|[^/]*_key)$/i,
-  /\/\.aws\/(credentials|config)$/i,
-  /\/\.docker\/config\.json$/i,
-  /\/\.config\/gh\/hosts\.yml$/i,
-  /\/\.kube\/config$/i,
-  /\/\.gnupg\//i,
-  /\/\.config\/gcloud\//i,
-  /\/\.azure\//i,
-  /\/proc\/(self|\d+)\/environ$/i,
-  /\/\.terraform\.d\/credentials/i,
-];
-const CONFIG_RES = [
-  /\/\.(claude|vscode|cursor|idea|windsurf|continue|gemini|codex|zed)\//i,
-  /\/\.github\/workflows\//i,
-  /\/\.git\/hooks\//i,
-  /\/\.husky\//i,
-  /\/\.mcp\.json$/i,
-  /\/(\.bashrc|\.zshrc|\.profile|\.bash_profile|\.zprofile|\.gitconfig|\.npmrc|\.yarnrc|\.yarnrc\.yml)$/i,
-  /\/\.config\/(autostart|fish|systemd)\//i,
-  /\/(Microsoft\.PowerShell_profile|profile)\.ps1$/i,
-  /\/Start Menu\/Programs\/Startup\//i,
-  /\/ledger\.jsonl(\.lock)?$/i,
-  /\/warrant\.runtime\.json$/i,
-  /\/\.warrant\/(decisions|spool)\//i,
-];
+// Secret files, config files and secret env names: shared with TRACE (lib/patterns.js).
+const { isSecretPath, isConfigPath, SECRET_ENV } = require('./patterns');
 
 function toPath(p) {
   if (p === undefined || p === null || typeof p === 'number') return null;
@@ -238,11 +211,6 @@ function toPath(p) {
   } catch { return null; }
 }
 
-function isSecretPath(abs) {
-  const base = abs.slice(abs.lastIndexOf('/') + 1).toLowerCase();
-  return SECRET_BASENAMES.has(base) || SECRET_RES.some(r => r.test(abs));
-}
-function isConfigPath(abs) { return CONFIG_RES.some(r => r.test(abs)); }
 
 function writeFlags(flags) {
   if (flags === undefined || flags === null) return false;
@@ -351,7 +319,6 @@ function installFs(gate, opts) {
 
 // ---- environment secrets ---------------------------------------------------
 
-const SECRET_ENV = /(^|_)(TOKEN|SECRET|PASSWORD|PASSWD|PASS|APIKEY|API_KEY|ACCESS_KEY|SECRET_KEY|PRIVATE_KEY|CREDENTIALS?|AUTH|AUTHTOKEN)(_|$)|(^|_)KEY$|_authtoken/i;
 
 function installEnv(gate) {
   const realEnv = process.env;

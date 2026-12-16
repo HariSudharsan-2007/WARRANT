@@ -42,11 +42,13 @@ function sendJson(res, status, obj) {
 }
 
 // Plain HTTP client that bypasses nothing: inside a gated process it is gated
-// like any other code.
+// like any other code. One connection per request (agent: false): Node 22's global
+// agent keeps sockets alive, and reusing one just as the server closes it gives
+// ECONNRESET on an otherwise good request.
 function request(url, { method = 'GET', headers = {}, body = null, timeout = 15000 } = {}) {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
-    const req = http.request({ hostname: u.hostname, port: u.port, path: u.pathname + u.search, method, headers, timeout }, res => {
+    const req = http.request({ hostname: u.hostname, port: u.port, path: u.pathname + u.search, method, headers, timeout, agent: false }, res => {
       const chunks = [];
       res.on('data', c => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));

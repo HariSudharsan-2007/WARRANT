@@ -6,18 +6,22 @@
     {
       "id": "c0",
       "kind": "install.hook",
-      "target": "preinstall: node src/setup.js",
+      "target": "preinstall",
+      "detail": "node src/setup.js",
       "file": "package.json",
-      "line": 1,
+      "line": 5,
       "new": true,
       "level": 2,
       "lines": [
         {
-          "line": 1,
-          "commit": "98a25cc",
+          "line": 5,
+          "commit": "f6a33e2f1d5a",
           "on_main": true,
+          "author": "compromised-maintainer",
+          "pusher": "compromised-maintainer",
           "pr": null,
-          "approvers": []
+          "approvers": [],
+          "names_target": false
         }
       ]
     },
@@ -32,10 +36,13 @@
       "lines": [
         {
           "line": 2,
-          "commit": "98a25cc",
+          "commit": "f6a33e2f1d5a",
           "on_main": true,
+          "author": "compromised-maintainer",
+          "pusher": "compromised-maintainer",
           "pr": null,
-          "approvers": []
+          "approvers": [],
+          "names_target": false
         }
       ]
     },
@@ -50,10 +57,13 @@
       "lines": [
         {
           "line": 3,
-          "commit": "98a25cc",
+          "commit": "f6a33e2f1d5a",
           "on_main": true,
+          "author": "compromised-maintainer",
+          "pusher": "compromised-maintainer",
           "pr": null,
-          "approvers": []
+          "approvers": [],
+          "names_target": false
         }
       ]
     },
@@ -68,10 +78,13 @@
       "lines": [
         {
           "line": 4,
-          "commit": "98a25cc",
+          "commit": "f6a33e2f1d5a",
           "on_main": true,
+          "author": "compromised-maintainer",
+          "pusher": "compromised-maintainer",
           "pr": null,
-          "approvers": []
+          "approvers": [],
+          "names_target": false
         }
       ]
     }
