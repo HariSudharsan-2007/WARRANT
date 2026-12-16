@@ -152,7 +152,7 @@ function buildFixture() {
 
 function writePolicy(dir, portA, portB) {
   write(path.join(dir, 'decisions', 'evil.json'), JSON.stringify({
-    package: '@t/evil', version: '1.3.0', verdict: 'hold', hold_until: '2026-12-18T10:00Z', alert: true,
+    package: '@t/evil', version: '1.3.0', verdict: 'hold', hold_until: '2026-12-18T10:00:00Z', alert: true,
     allow: [
       { capability: 'c0', kind: 'net.connect', target: `localhost:${portA}` },
       { capability: 'c2', kind: 'proc.spawn', target: 'node' },

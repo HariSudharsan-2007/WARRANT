@@ -2,7 +2,7 @@
   "package": "@wt/keyv",
   "version": "6.0.0",
   "verdict": "hold",
-  "hold_until": "2026-12-18T10:00Z",
+  "hold_until": "2026-12-18T10:00:00Z",
   "alert": true,
   "allow": [],
   "deny": [
