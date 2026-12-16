@@ -46,6 +46,7 @@ policy and output
                    (for a package the scope does not list yet; written to <out>/approved-scope.yaml)
   --out <dir>      default .warrant/check/<package>-<to>
   --json           print the decision as JSON
+  --progress       report each stage on stderr as it starts and finishes (for the dashboard)
 exit code: 0 allow, 2 hold, 1 error`;
 
 class Fail extends Error {}
@@ -60,7 +61,7 @@ export function parseArgs(argv) {
     if (valued.has(k)) {
       if (argv[i + 1] === undefined || argv[i + 1].startsWith('--')) throw new Fail(`--${k} needs a value\n\n${USAGE}`);
       o[k] = argv[++i];
-    } else if (['no-repo', 'no-prs', 'json', 'help', 'approve-old'].includes(k)) o[k] = true;
+    } else if (['no-repo', 'no-prs', 'json', 'help', 'approve-old', 'progress'].includes(k)) o[k] = true;
     else throw new Fail(`unknown option ${a}\n\n${USAGE}`);
   }
   return o;
@@ -232,8 +233,16 @@ export async function checkUpdate(argv, { print = console.log } = {}) {
   fs.mkdirSync(out, { recursive: true });
   const notes = [];
   const facts = [];
+  // stages, as they really happen: with --progress each start and finish is written to stderr at once
+  // (one line each, "WARRANT-STAGE {json}"), so the dashboard can show the check working live
+  const stages = [];
+  let current = null;
+  const emit = (e) => { if (o.progress) fs.writeSync(2, `WARRANT-STAGE ${JSON.stringify(e)}\n`); };
+  const begin = (id) => { current = { id, t: Date.now() }; emit({ id, state: 'start' }); };
+  const finish = (text) => { const e = { id: current.id, state: 'done', ms: Date.now() - current.t, text }; stages.push({ id: e.id, ms: e.ms, text }); emit(e); };
 
   // 1. contents: fetched versions must all come from one registry
+  begin('fetch');
   const needed = [!o.new && to, from && !o.old && from].filter(Boolean);
   const reg = needed.length ? await findRegistry(o, pkg, needed, notes)
     : o.registry ? await findRegistry(o, pkg, [to], notes, false) : { registry: null, metas: {} };
@@ -250,7 +259,11 @@ export async function checkUpdate(argv, { print = console.log } = {}) {
     reg.registry && needed.length ? `${regLabel}, integrity ${integrity.map((i) => (i.ok ? `${i.algo} ok` : i.algo)).join(' / ')}` : null,
   ].filter(Boolean).join('; ')]);
 
+  const where = o.new || o.old ? 'local folders' : reg.registry === TESTBED_REGISTRY ? 'the test bed registry' : reg.registry ? 'the npm registry' : 'nowhere';
+  finish(`Downloaded ${[to, from].filter(Boolean).join(' and ')} from ${where}${integrity.length && integrity.every((i) => i.ok) ? ', checksums match' : ''}`);
+
   // 2. source repository and release
+  begin('history');
   let repo = null, release = { ref: null, label: null, notes: [] }, mainBranch, subdir = o.dir || null;
   if (!o['no-repo']) {
     let spec = o.repo, specFrom = '--repo';
@@ -280,6 +293,9 @@ export async function checkUpdate(argv, { print = console.log } = {}) {
   } else facts.push(['source', 'skipped (--no-repo): every line is W0']);
   const forge = repo && release.ref ? forgeFor(o, repo.url) : { host: undefined, label: 'not needed' };
   facts.push(['reviews', forge.label]);
+  finish(!repo ? 'No project history found, so no line can have proof'
+    : release.ref ? `Found the project's history and the release ${release.label}${mainBranch ? `; main code is "${mainBranch}"` : ''}`
+    : `Found the project's history, but no release matching ${to}, so no line can have proof`);
 
   // 3. TRACE (one tsx process). With --approve-old, a first job lists what the old version does.
   const baseScope = path.resolve(o.scope || DEFAULT_SCOPE);
@@ -304,11 +320,22 @@ export async function checkUpdate(argv, { print = console.log } = {}) {
   if (forge.host && forge.token) forge.host.tokenEnv = 'WARRANT_FORGE_TOKEN'; // the token goes through the environment, never to disk
   fs.writeFileSync(path.join(out, 'jobs.json'), JSON.stringify(jobs, null, 2) + '\n');
   const env = { ...process.env, ...(forge.token ? { WARRANT_FORGE_TOKEN: forge.token } : {}) };
+  begin('trace');
   const tr = spawnSync(process.execPath, [TSX, path.join(ROOT, 'trace', 'batch.ts'), path.join(out, 'jobs.json')], { cwd: ROOT, encoding: 'utf8', timeout: 900000, env });
   const done = (tr.stdout || '').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   const failed = done.find((l) => l.error);
   if (tr.status !== 0 || done.length !== jobs.length || failed) throw new Fail(`TRACE failed: ${failed?.error || (tr.stderr || tr.error?.message || '').trim().split('\n').pop()}`);
   notes.push(...(done[done.length - 1].warnings || []));
+  {
+    const t = JSON.parse(fs.readFileSync(tracePath, 'utf8'));
+    const added = t.capabilities.filter((c) => c.new);
+    const lines = added.flatMap((c) => c.lines || []);
+    const commits = new Set(lines.map((l) => l.commit).filter(Boolean)).size;
+    const prs = new Set(lines.map((l) => l.pr).filter(Boolean)).size;
+    finish(added.length
+      ? `Found ${added.length} new ${added.length === 1 ? 'ability' : 'abilities'}; followed ${lines.length} ${lines.length === 1 ? 'line' : 'lines'} back to ${commits} ${commits === 1 ? 'commit' : 'commits'} and ${prs} ${prs === 1 ? 'review' : 'reviews'}`
+      : `Nothing new in ${to}`);
+  }
 
   // approved scope for JUDGE
   const base = yaml.load(fs.readFileSync(baseScope, 'utf8')) || {};
@@ -326,9 +353,15 @@ export async function checkUpdate(argv, { print = console.log } = {}) {
   } else facts.push(['scope', `${rel(baseScope)}${listed ? '' : `; ${pkg} is not listed in it`}`]);
 
   // 4. JUDGE
+  begin('judge');
   const { runCheck, report } = await import(pathToFileURL(path.join(ROOT, 'judge', 'cli', 'check.js')).href);
   const decisionPath = path.join(out, 'decision.json');
   const d = runCheck({ trace: tracePath, scope, out: decisionPath, ledger: path.join(out, 'ledger.jsonl'), alertsDir: path.join(out, 'alerts') });
+  {
+    const blocked = d.deny.filter((x) => x.need === 99).length, held = d.deny.length - blocked;
+    const parts = [held && `${held} held`, blocked && `${blocked} blocked`, d.allow.length && `${d.allow.length} allowed`].filter(Boolean);
+    finish(`${parts.length ? parts.join(', ') : 'Nothing to judge'}, so the update is ${d.verdict === 'allow' ? 'allowed' : 'held'}`);
+  }
   const trace = JSON.parse(fs.readFileSync(tracePath, 'utf8'));
   if (!approveOld && !listed && from) {
     const isNew = new Set(trace.capabilities.filter((c) => c.new).map((c) => `${c.kind}::${c.target}`));
@@ -340,7 +373,7 @@ export async function checkUpdate(argv, { print = console.log } = {}) {
     print(JSON.stringify({
       package: pkg, from, to, decision: d, facts: Object.fromEntries(facts), notes, release: release.label,
       capabilities: trace.capabilities.map((c) => ({ ...c, why: explain(c, release.label) })),
-      trace_file: tracePath, decision_file: decisionPath,
+      trace_file: tracePath, decision_file: decisionPath, stages,
     }, null, 2));
   }
   else {

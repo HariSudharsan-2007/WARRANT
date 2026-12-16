@@ -206,17 +206,118 @@ form.addEventListener('submit', async (e) => {
   const button = $('#check-button');
   button.disabled = true;
   $('#check-result').replaceChildren();
-  $('#check-progress').hidden = STATIC;
-  $('#check-progress-text').textContent = `Checking ${body.package} ${body.from} to ${body.to}. This usually takes 2 to 15 seconds; for a public package, its project history is downloaded first.`;
+  $('#check-flow').replaceChildren();
   try {
-    renderCheck(await api('/api/check', body));
+    if (STATIC) renderCheck(await api('/api/check', body));
+    else {
+      // live: each step lights up when the checker really starts and finishes it
+      const f = flow(`Checking ${body.package} ${body.from} to ${body.to} on this computer`);
+      $('#check-flow').replaceChildren(f.el);
+      f.el.scrollIntoView({ block: 'nearest' });
+      let r;
+      try {
+        r = await liveCheck(body, (st) => f.set(st.id, st.state === 'start' ? 'active' : 'done', st.text, st.ms));
+      } catch (err) {
+        const at = f.active();
+        if (at) f.set(at, 'fail', 'Stopped here');
+        f.stop();
+        throw err;
+      }
+      f.stop();
+      f.set('decision', r.decision.verdict === 'allow' ? 'done allow' : 'done hold', decisionText(r));
+      const total = (r.stages || []).reduce((n, x) => n + x.ms, 0);
+      f.head.textContent = `How this check ran: ${(total / 1000).toFixed(1)} seconds on this computer`;
+      renderCheck(r, true);
+    }
   } catch (err) {
     showError($('#check-error'), err.message);
   } finally {
     button.disabled = false;
-    $('#check-progress').hidden = true;
   }
 });
+
+// ---- the flow of a check: download, history, TRACE, JUDGE, decision ----
+const FLOW = [
+  ['fetch', 'Download', 'Gets both versions of the package'],
+  ['history', 'Project history', 'Finds its saved versions and reviews'],
+  ['trace', 'TRACE', 'Finds what is new, and the proof behind each line'],
+  ['judge', 'JUDGE', 'Compares the proof with the rules'],
+  ['decision', 'Decision', 'Allowed, or held'],
+];
+function flow(title) {
+  const items = {};
+  const list = h('ol', { class: 'flow' });
+  for (const [id, name, what] of FLOW) {
+    const text = h('span', { class: 'flow-text' }, what), time = h('span', { class: 'flow-time' });
+    const li = h('li', { class: 'pending' }, h('span', { class: 'flow-node', 'aria-hidden': 'true' }), h('span', { class: 'flow-name' }, name), text, time);
+    items[id] = { li, text, time };
+    list.append(li);
+  }
+  const head = h('p', { class: 'flow-title' }, title);
+  const el = h('section', { class: 'flow-box', 'aria-label': 'How this check ran' }, head, list);
+  let timer = null;
+  return {
+    el, head,
+    set(id, state, text, ms) {
+      const it = items[id];
+      if (!it) return;
+      it.li.className = state;
+      if (text) it.text.textContent = text;
+      clearInterval(timer);
+      if (state === 'active') {
+        const t0 = performance.now();
+        it.time.textContent = '0.0 s';
+        timer = setInterval(() => { it.time.textContent = `${((performance.now() - t0) / 1000).toFixed(1)} s`; }, 100);
+      } else it.time.textContent = ms !== undefined ? `${(ms / 1000).toFixed(1)} s` : '';
+    },
+    active() { return Object.keys(items).find((k) => items[k].li.className === 'active'); },
+    stop() { clearInterval(timer); },
+  };
+}
+function decisionText(r) {
+  return r.decision.verdict === 'allow' ? 'Allowed: it can be installed' : `Held: projects stay on ${r.decision.pin || r.from}`;
+}
+// what each stage found, for a recorded result; test bed rows were decided by the pipeline, which keeps no timings
+function recordedStages(r) {
+  if (r.stages && r.stages.length) return r.stages;
+  const added = r.capabilities.filter((c) => c.new), lines = added.flatMap((c) => c.lines || []);
+  const commits = new Set(lines.map((l) => l.commit).filter(Boolean)).size, prs = new Set(lines.map((l) => l.pr).filter(Boolean)).size;
+  const d = r.decision, blocked = d.deny.filter((x) => x.need === 99).length, held = d.deny.length - blocked;
+  const parts = [held && `${held} held`, blocked && `${blocked} blocked`, d.allow.length && `${d.allow.length} allowed`].filter(Boolean);
+  return [
+    { id: 'fetch', text: 'Read both versions of the package' },
+    { id: 'history', text: "Read the project's history made for this test" },
+    { id: 'trace', text: added.length ? `Found ${plural(added.length, 'new ability', 'new abilities')}; followed ${plural(lines.length, 'line', 'lines')} back to ${plural(commits, 'commit', 'commits')} and ${plural(prs, 'review', 'reviews')}` : 'Nothing new' },
+    { id: 'judge', text: `${parts.length ? parts.join(', ') : 'Nothing to judge'}, so the update is ${d.verdict === 'allow' ? 'allowed' : 'held'}` },
+  ];
+}
+async function liveCheck(body, onStage) {
+  const r = await fetch('/api/check/live', { method: 'POST', headers: { 'content-type': 'application/json', 'x-warrant': '1' }, body: JSON.stringify(body) });
+  if (!String(r.headers.get('content-type') || '').includes('ndjson')) {
+    let data = null;
+    try { data = await r.json(); } catch { /* not JSON */ }
+    const msg = data && data.error ? data.error : `The server answered ${r.status}.`;
+    throw new Error(r.status === 409 ? `Another job is still running (${msg.replace(/^busy: /, '')}). Try again when it finishes.` : msg);
+  }
+  const reader = r.body.getReader(), dec = new TextDecoder();
+  let buf = '', final = null;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let n;
+    while ((n = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, n).trim();
+      buf = buf.slice(n + 1);
+      if (!line) continue;
+      const o = JSON.parse(line);
+      if (o.stage) onStage(o.stage); else final = o;
+    }
+  }
+  if (!final) throw new Error('The check stopped without a result.');
+  if (final.status !== 200) throw new Error((final.body && final.body.error) || 'The check failed.');
+  return final.body;
+}
 
 function addExamples(list) {
   const box = $('#examples');
@@ -232,7 +333,13 @@ function addExamples(list) {
   }
 }
 
-function renderCheck(r) {
+function renderCheck(r, liveFlowShown) {
+  if (!liveFlowShown) {
+    const f = flow(STATIC ? 'How this check ran (recorded by GitHub Actions)' : 'How this check ran');
+    for (const st of recordedStages(r)) f.set(st.id, 'done', st.text, st.ms);
+    f.set('decision', r.decision.verdict === 'allow' ? 'done allow' : 'done hold', decisionText(r));
+    $('#check-flow').replaceChildren(f.el);
+  }
   const d = r.decision;
   const allow = d.verdict === 'allow';
   const added = r.capabilities.filter((c) => c.new);

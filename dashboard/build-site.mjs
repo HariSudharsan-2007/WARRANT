@@ -32,8 +32,8 @@ const checks = [];
 const tb = testbed();
 if (!tb.ran) { console.error('build-site: no test bed run in .warrant/pipeline; run npm run pipeline first'); process.exit(1); }
 const LABELS = {
-  '@w3/stats-client': 'Reviewed telemetry change', '@w2/stats-client': 'Same change, no review', '@wt/keyv': 'Install hook stealing tokens',
-  '@wt/router-core': 'Code in no commit', '@wt/color-utils': 'Worm in no commit', '@wt/rh-utils': 'Release off the default branch', '@wt/indexed-btree': 'New program, no review',
+  '@w3/stats-client': 'Honest change, properly reviewed', '@w2/stats-client': 'Same change, nobody reviewed it', '@wt/keyv': 'Install script steals keys',
+  '@wt/router-core': 'Hidden code', '@wt/color-utils': 'Self-spreading worm', '@wt/rh-utils': 'Released from a side branch', '@wt/indexed-btree': 'Delayed phone-home',
 };
 for (const row of tb.rows) {
   const file = path.join(HOME, 'pipeline', 'traces', fs.readdirSync(path.join(HOME, 'pipeline', 'traces')).find((f) => readJson(path.join(HOME, 'pipeline', 'traces', f)).package === row.package && readJson(path.join(HOME, 'pipeline', 'traces', f)).to === row.to));

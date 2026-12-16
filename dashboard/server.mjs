@@ -24,28 +24,36 @@ const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/;
 
 // ---- child processes (one at a time: they share the test bed and the output folders) ----
 let busy = null;
-function run(label, args, timeoutMs) {
+// onStage: called with each stage line the child writes to stderr (check-update --progress)
+function run(label, args, timeoutMs, onStage) {
   if (busy) { const e = new Error(`busy: ${busy}`); e.status = 409; throw e; }
   busy = label;
   return new Promise((resolve) => {
     const child = spawn(process.execPath, args, { cwd: ROOT, env: process.env, windowsHide: true });
     let out = '', err = '';
     child.stdout.on('data', (c) => { out += c; });
-    child.stderr.on('data', (c) => { err += c; });
+    let partial = '';
+    child.stderr.on('data', (c) => {
+      const lines = (partial + c).split('\n');
+      partial = lines.pop();
+      for (const l of lines) {
+        if (l.startsWith('WARRANT-STAGE ')) { if (onStage) { try { onStage(JSON.parse(l.slice(14))); } catch { /* not a stage */ } } } else err += `${l}\n`;
+      }
+    });
     const timer = setTimeout(() => child.kill(), timeoutMs);
-    child.on('close', (code) => { clearTimeout(timer); busy = null; resolve({ code, out, err }); });
+    child.on('close', (code) => { clearTimeout(timer); busy = null; resolve({ code, out, err: err + partial }); });
     child.on('error', (e) => { clearTimeout(timer); busy = null; resolve({ code: 1, out, err: e.message }); });
   });
 }
 
-async function checkUpdate(body) {
+async function checkUpdate(body, onStage) {
   const pkg = String(body.package || '').trim(), from = String(body.from || '').trim(), to = String(body.to || '').trim();
   if (!NAME.test(pkg) || pkg.length > 214) return [400, { error: 'Enter an npm package name, such as @wt/keyv or dotenv.' }];
   if (!(from === 'none' || VERSION.test(from)) || !VERSION.test(to)) return [400, { error: 'Enter both versions, such as 5.6.0 and 6.0.0 (from can be "none" for a new dependency).' }];
-  const args = [path.join(ROOT, 'pipeline', 'check-update.mjs'), pkg, from, to, '--json'];
+  const args = [path.join(ROOT, 'pipeline', 'check-update.mjs'), pkg, from, to, '--json', ...(onStage ? ['--progress'] : [])];
   if (body.approveOld) args.push('--approve-old');
   if (['testbed', 'npm'].includes(body.registry)) args.push('--registry', body.registry);
-  const r = await run(`checking ${pkg} ${from} -> ${to}`, args, 10 * 60 * 1000);
+  const r = await run(`checking ${pkg} ${from} -> ${to}`, args, 10 * 60 * 1000, onStage);
   if (r.code !== 0 && r.code !== 2) return [422, { error: (r.err || r.out).trim().split('\n').slice(-3).join('\n') || 'check-update failed' }];
   let result;
   try { result = JSON.parse(r.out); } catch { return [500, { error: 'check-update gave no result' }]; }
@@ -122,6 +130,19 @@ export function createServer() {
         if (req.headers['x-warrant'] !== '1' || !String(req.headers['content-type'] || '').startsWith('application/json')) return send(res, 403, { error: 'forbidden' });
         const body = await readBody(req);
         if (url.pathname === '/api/check') { const [s, b] = await checkUpdate(body); return send(res, s, b); }
+        if (url.pathname === '/api/check/live') {
+          // the same check, streamed: one JSON line per stage as it happens, then {"status","body"} with the result
+          if (busy) return send(res, 409, { error: `busy: ${busy}` });
+          let started = false;
+          const line = (o) => {
+            if (!started) { res.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', ...SECURITY }); started = true; }
+            res.write(`${JSON.stringify(o)}\n`);
+          };
+          const [s, b] = await checkUpdate(body, (stage) => line({ stage }));
+          if (!started && s !== 200) return send(res, s, b);
+          line({ status: s, body: b });
+          return res.end();
+        }
         if (url.pathname === '/api/testbed/run') {
           const args = [path.join(ROOT, 'pipeline', 'testbed.mjs'), '--quiet', ...(body.gitea ? ['--gitea'] : [])];
           const r = await run('running TRACE -> JUDGE over the test bed', args, 10 * 60 * 1000);
@@ -140,6 +161,7 @@ export function createServer() {
       if (!fs.existsSync(full)) return send(res, 404, 'not found', 'text/plain');
       return send(res, 200, fs.readFileSync(full), TYPES[path.extname(file)]);
     } catch (e) {
+      if (res.headersSent) return res.end(`${JSON.stringify({ status: e.status || 500, body: { error: e.status ? e.message : 'internal error' } })}\n`);
       return send(res, e.status || 500, { error: e.status ? e.message : 'internal error' });
     }
   });

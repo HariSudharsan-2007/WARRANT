@@ -101,6 +101,31 @@ test('a check runs check-update and returns the verdict with explained capabilit
   assert.match(missing.json.error, /has no demo-pkg@9\.9\.9/);
 });
 
+test('a live check streams each real stage as it happens, then the result', async () => {
+  const r = await post('/api/check/live', { package: 'demo-pkg', from: '1.0.0', to: '1.1.0', registry: 'testbed' });
+  assert.equal(r.status, 200, r.text);
+  assert.match(r.headers['content-type'], /application\/x-ndjson/);
+  const lines = r.text.trim().split('\n').map((l) => JSON.parse(l));
+  const stages = lines.filter((l) => l.stage).map((l) => `${l.stage.id}:${l.stage.state}`);
+  assert.deepEqual(stages, ['fetch:start', 'fetch:done', 'history:start', 'history:done', 'trace:start', 'trace:done', 'judge:start', 'judge:done']);
+  const done = lines.filter((l) => l.stage && l.stage.state === 'done').map((l) => l.stage);
+  for (const d of done) assert.ok(Number.isInteger(d.ms) && d.ms >= 0 && d.text, `${d.id} reports its time and what it found`);
+  assert.match(done[0].text, /checksums match/);
+  assert.match(done[2].text, /Found 1 new ability/);
+  assert.match(done[3].text, /so the update is held/);
+  const last = lines[lines.length - 1];
+  assert.equal(last.status, 200);
+  assert.equal(last.body.decision.verdict, 'hold');
+  assert.deepEqual(last.body.stages.map((x) => x.id), ['fetch', 'history', 'trace', 'judge'], 'the result keeps the stages for the recorded site');
+
+  const bad = await post('/api/check/live', { package: 'not a name', from: '1', to: '2' });
+  assert.equal(bad.status, 400, 'input is still validated before anything runs');
+  const failed = await post('/api/check/live', { package: 'demo-pkg', from: '1.0.0', to: '9.9.9', registry: 'testbed' });
+  const end = failed.text.trim().split('\n').map((l) => JSON.parse(l)).pop();
+  assert.equal(end.status, 422);
+  assert.match(end.body.error, /has no demo-pkg@9\.9\.9/);
+});
+
 test('test bed and activity views read what the pipeline and the ledger wrote', async () => {
   assert.deepEqual((await req('GET', '/api/testbed')).json, { ran: false });
   let a = (await req('GET', '/api/activity')).json;
