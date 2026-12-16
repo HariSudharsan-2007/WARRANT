@@ -368,6 +368,7 @@ details.more summary { cursor: pointer; color: var(--link); font-weight: 600; ma
 .band-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 2rem; align-items: end; margin-bottom: 1.5rem; padding-bottom: 1rem; border-bottom: 2px solid var(--ink); }
 .band-head h2 { font: 700 clamp(2rem, 3.6vw, 2.8rem)/1 var(--serif); margin: 0; letter-spacing: -.01em; }
 .band-head p { margin: 0; color: var(--ink-2); max-width: 34rem; }
+.demo-video { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--ink); border: 2px solid var(--ink); }
 
 /* register of decisions */
 .register { list-style: none; margin: 0; padding: 0; }

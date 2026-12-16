@@ -128,7 +128,25 @@ export function activity(limit) {
 }
 
 // ---- HTTP ----
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg' };
+const DEMO_VIDEO = path.join(ROOT, 'demo', 'WARRANT-demo.mp4');
+// the demo video, with byte ranges so the player can seek
+function sendVideo(req, res) {
+  if (!fs.existsSync(DEMO_VIDEO)) return send(res, 404, 'not found', 'text/plain');
+  const size = fs.statSync(DEMO_VIDEO).size;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  const head = { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', ...SECURITY };
+  if (!m || (m[1] === '' && m[2] === '')) {
+    res.writeHead(200, { ...head, 'content-length': size });
+    return fs.createReadStream(DEMO_VIDEO).pipe(res);
+  }
+  let start = m[1] === '' ? size - Number(m[2]) : Number(m[1]);
+  let end = m[1] === '' || m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
+  if (start < 0) start = 0;
+  if (start > end || start >= size) { res.writeHead(416, { ...head, 'content-range': `bytes */${size}` }); return res.end(); }
+  res.writeHead(206, { ...head, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': end - start + 1 });
+  return fs.createReadStream(DEMO_VIDEO, { start, end }).pipe(res);
+}
 const SECURITY = {
   'content-security-policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store',
@@ -189,8 +207,9 @@ export function createServer() {
         const n = (k) => { const raw = url.searchParams.get(k); const v = raw === null || raw === '' ? NaN : Number(raw); return Number.isInteger(v) ? v : -1; };
         return send(res, 200, live(n('ledger'), n('step')));
       }
+      if (url.pathname === '/WARRANT-demo.mp4') return sendVideo(req, res);
       const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-      if (!/^[a-z0-9-]+\.(html|js|css|svg)$/.test(file)) return send(res, 404, 'not found', 'text/plain');
+      if (!/^[a-z0-9-]+\.(html|js|css|svg|jpg)$/.test(file)) return send(res, 404, 'not found', 'text/plain');
       const full = path.join(PUBLIC, file);
       if (!fs.existsSync(full)) return send(res, 404, 'not found', 'text/plain');
       return send(res, 200, fs.readFileSync(full), TYPES[path.extname(file)]);

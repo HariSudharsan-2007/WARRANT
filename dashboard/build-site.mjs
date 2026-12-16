@@ -76,6 +76,9 @@ for (const f of fs.readdirSync(PUBLIC)) {
   }
   fs.writeFileSync(path.join(OUT, f), body);
 }
+// the demo video (submitted with the project) plays on the Home page
+const video = path.join(ROOT, 'demo', 'WARRANT-demo.mp4');
+if (fs.existsSync(video)) fs.copyFileSync(video, path.join(OUT, 'WARRANT-demo.mp4'));
 const data = scrub({ built_at: recordedAt, commit, checks, testbed: tb, activity: activity(600) });
 fs.writeFileSync(path.join(OUT, 'data', 'site.json'), JSON.stringify(data));
 fs.writeFileSync(path.join(OUT, '.nojekyll'), '');

@@ -6,6 +6,9 @@
 demo's ledger, all recorded by GitHub Actions running WARRANT on every push to main. To check any package live, run
 `npm run dashboard` (see [Dashboard](#dashboard)).
 
+**Demo video (3:46):** plays on the website's Home page, or download [`demo/WARRANT-demo.mp4`](demo/WARRANT-demo.mp4).
+Recorded from the dashboard and a real run of `npm run demo` on the Docker test bed (42 of 42 checks).
+
 An npm update can add a capability the old version never had: a new network host, a child process, a
 secret read, an install hook, code loading or a write to IDE or AI-agent config. WARRANT finds each new
 capability in the update's code, traces the lines behind it to their git history, and holds the
