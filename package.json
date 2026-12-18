@@ -16,6 +16,7 @@
     "check": "node judge/cli/warrant.js check",
     "pipeline": "node pipeline/testbed.mjs",
     "check-update": "node pipeline/check-update.mjs",
+    "scenario": "node pipeline/scenario.mjs",
     "dashboard": "node dashboard/server.mjs",
     "testbed:up": "node testbed/seed/up.mjs",
     "testbed:seed": "node testbed/seed/seed.mjs",

@@ -40,12 +40,12 @@ Try each once on the finale laptop beforehand (the public-registry one needs the
 - A public package a judge names: `npm run check-update -- <name> <from> <to> --approve-old`. Without
   `--approve-old` a package missing from the approved scope is held for what it already did; say so if asked.
   A package built at publish (`dist/` not in git) comes out W0: the published code is in no commit.
-- A scenario a judge describes, built live in a folder:
-  1. `mkdir demo-pkg`, write `package.json` and `index.js`, `git init -b main`, commit, `git tag v1.0.0`, copy the folder to `v1`.
-  2. Add the change (a new host, a secret read, a postinstall hook). Do not commit it.
-  3. `npm run check-update -- demo-pkg 1.0.0 1.1.0 --old v1 --new demo-pkg --repo demo-pkg --ref HEAD`: W0, held ("in no commit").
-  4. Commit it on main: run again: W2, held for a new host ("no reviewed PR").
-  5. A reviewed PR: write `prs.json` (`{"pulls":[{"number":1,"author":"<you>","merged_by":"<you>","commits":["<sha>"],"approvers":[{"login":"reviewer","kind":"human","write":true}]}]}`), add `--pr-file prs.json`: W3, a new host is allowed; a hook or a secret read is still held.
+- A scenario a judge describes: `npm run scenario -- <ability> <history>` builds the package, its git history and
+  its PRs in `.warrant/scenarios/` and runs the same check (about 5 seconds). Abilities: net, timer, dynamic, spawn,
+  eval, secret, env, config, hook, worm. Histories: no-commit, tag-only, main, self-approved, bot-approved,
+  no-access, reviewed, reviewed-named. `--host name:port` picks the host; `--list` prints both lists; `--all` runs
+  all 80 and checks each level. Examples: `net main` is W2 and held, `net reviewed` W3 and allowed, `hook reviewed`
+  W3 and still held (an install script needs W4 and the allowlist), `spawn bot-approved` W2 (bots and AI never count).
 
 ## Wording to keep
 

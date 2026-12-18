@@ -10,6 +10,63 @@
 4. `npm run testbed:save-images` (offline copy of the images), `npm run demo:lite` once (no-Docker fallback).
 5. `npm run check-update -- @wt/keyv 5.6.0 6.0.0` and one public package, e.g. `npm run check-update -- dotenv 16.4.5 16.4.7 --approve-old`.
 
+## Round 3: the live online session (19 Dec, 12:01 IST to 20 Dec)
+
+The panel asks each team to explain the problem, demonstrate the solution, present the architecture, answer
+technical questions, and possibly run **scenarios they have not seen**. They judge innovation, technical excellence,
+functionality, security, scalability, responsible engineering and real-world impact.
+
+**One hour before.** Docker Desktop running; `npm run testbed:up`; `npm run demo -- --no-up` once off-screen
+(42 of 42); `npm run dashboard`; open http://localhost:7800 in one tab and the deck in another; a terminal in the
+repository with a large font. Close mail and chat, mute notifications, plug in the charger. Test screen sharing on
+the call tool and share the **browser window**, not the whole screen, so nothing private shows.
+
+**Running order (about 10 minutes, then questions).** The deck's speaker notes hold the words.
+
+| Slides | Who | Time |
+|---|---|---|
+| 1-2 cover, the problem | Tanay | 1:00 |
+| 3-4 our idea, evidence levels | Hari, Laiba | 1:15 |
+| 5 architecture | Tanay | 1:00 |
+| 6 headline result | Hari | 0:40 |
+| 7 live demo (dashboard, a scenario, Live map) | Tanay drives | 3:00 |
+| 8-10 defence in depth, unseen scenarios, results | Tanay, Hari, Laiba | 2:00 |
+| 11-13 criteria, limits, close | Laiba, Hari, Tanay | 1:30 |
+
+If time is short, skip slide 11 and say one line per criterion during questions.
+
+**Unseen scenarios: `npm run scenario`.** A judge names an ability and a history; it builds that package and its
+git history in `.warrant/scenarios/` (text files and a local repository: nothing installed, run or published) and
+runs the real TRACE and JUDGE on it, in about 5 seconds.
+
+```
+npm run scenario -- --list                     # the 10 abilities and 8 histories
+npm run scenario -- net main                   # new server, pushed to main          -> W2, held
+npm run scenario -- net reviewed               # same, PR an independent human approved -> W3, allowed
+npm run scenario -- spawn bot-approved         # starts a program, PR approved by a bot and an AI -> W2, held
+npm run scenario -- worm no-commit             # worm code in no commit              -> W0, held
+npm run scenario -- net main --host api.example.org:8443   # a host the judge chooses
+npm run scenario -- --all                      # all 80 combinations (about 5 minutes)
+```
+
+Abilities: net, timer, dynamic, spawn, eval, secret, env, config, hook, worm. Histories: no-commit (W0), tag-only
+(W1), main, self-approved, bot-approved, no-access (W2), reviewed (W3), reviewed-named (W4 for a host or program).
+On 18 Dec all 80 combinations gave the expected level with no errors: 10 allowed, 70 held. Secret reads, config
+writes and install scripts stay held even when reviewed: the policy needs W4 or the organisation allowlist for them.
+
+**Real packages a judge may name.** On 18 Dec we checked 14 real updates nobody had run before, with no errors (6 to
+79 s each, most of it the clone): chalk, commander, debug, express, axios, lodash, uuid, minimist, ws, cross-spawn,
+nanoid, ms (new dependency) were allowed. Two are held, and why matters:
+- `yargs 17.7.1 -> 17.7.2`: nothing new, but this release came from a maintenance branch, not main, so its lines are
+  W1. The rule asks for the default branch; an organisation that trusts that release branch adds it to its scope.
+- `esbuild 0.24.0 -> 0.24.2`: its npm package is generated at publish, so the install script is in no commit (W0).
+  That is our stated limit: built packages need build provenance.
+Use `--approve-old` for public packages, or a package missing from the approved scope is judged on everything it does.
+
+**If something breaks.** Dashboard down: the website has the same pages. Docker down: `npm run demo:lite`. Network
+down: test bed packages and `npm run scenario` still work, public packages do not. Everything down: play the video
+(website Home page or `demo/WARRANT-demo.mp4`) and keep talking.
+
 ## On stage
 
 - Open the dashboard first: `npm run dashboard`, then http://localhost:7800 (full screen, zoom 125% on a projector).
@@ -68,6 +125,28 @@ layer claimed W4 or added "safe" verdicts.
 
 **What is not done?** Decisions are local files, not signed. One broker instance, JSON state, no HSM. Reviews
 from GitHub and Gitea only. Demo signatures use a local cosign key, not npm provenance.
+
+**Does it scale?** Each update is checked on its own, so checks run in parallel; TRACE takes a median of 101 ms
+per update and only the update's changed abilities need evidence. JUDGE is Open Policy Agent, which is built to be
+run as many copies. It already runs in GitHub Actions on every push. GitHub's API limit (5,000 requests an hour
+with a token) is the practical ceiling for review lookups. What does not scale yet: one key safe instance.
+
+**What is responsible about how you built it?** A check never installs or runs package code; it only reads it.
+Every attack replay runs against a local test bed on 127.0.0.1, never the public registry. Decoy tokens are made at
+run time and never committed. Restore prints a cleanup plan and runs nothing. AI and bot approvals never count. We
+publish our limits and report measured costs, not a percentage.
+
+**Real-world impact?** It targets the account-takeover pattern behind event-stream, ua-parser-js and the 2025 worm
+wave. `check-update` works on public npm today, and honest updates that add nothing risky pass with no extra work.
+
+**What is new about it?** Signatures and provenance describe the package and who published it. WARRANT judges each
+new ability, line by line, by whether a second person reviewed it, and asks for more proof the riskier it is.
+
+**Why not run the package in a sandbox and watch it?** Malware often waits, checks for sandboxes, or only runs on
+install in CI. Reading the code and its history needs nothing to run. The Guard then watches at run time anyway.
+
+**Can a package hide its target?** Then TRACE marks it `dynamic`, and a new dynamic call still counts as new and
+needs W3 (`npm run scenario -- dynamic main` shows it held). It can never reach W4, because nobody can name it.
 
 ## Who answers what
 
